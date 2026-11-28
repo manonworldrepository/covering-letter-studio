@@ -43,12 +43,12 @@ class ResumePdfGenerator {
 				if (y - height < bottomMargin) startNewPage()
 			}
 
-			fun drawRule() {
+			fun drawRule(verticalOffset: Float = 0f) {
 				val content = stream ?: error("PDF page stream is not available.")
 				content.setStrokingColor(RULE_COLOR)
 				content.setLineWidth(0.7f)
-				content.moveTo(margin, y + 2f)
-				content.lineTo(pageSize.width - margin, y + 2f)
+				content.moveTo(margin, y + verticalOffset)
+				content.lineTo(pageSize.width - margin, y + verticalOffset)
 				content.stroke()
 			}
 
@@ -109,7 +109,7 @@ class ResumePdfGenerator {
 					}
 
 					if (block.kind == BlockKind.SECTION) {
-						drawRule()
+						drawRule(SECTION_RULE_OFFSET)
 					}
 					y -= block.spacingAfter
 				}
@@ -306,7 +306,7 @@ class ResumePdfGenerator {
 		val spacingBefore: Float = if (kind == BlockKind.SECTION) 7f else 0f,
 		val spacingAfter: Float = when (kind) {
 			BlockKind.NAME -> 7f
-			BlockKind.SECTION -> 3f
+			BlockKind.SECTION -> SECTION_RULE_SPACING
 			BlockKind.BODY -> 3f
 			BlockKind.BULLET -> 2f
 			BlockKind.SPACER -> 0f
@@ -317,7 +317,9 @@ class ResumePdfGenerator {
 	private enum class BlockKind { NAME, SECTION, BODY, BULLET, SPACER, DIVIDER }
 
 	private companion object {
-		const val JOB_DIVIDER_HEIGHT = 12f
+		const val JOB_DIVIDER_HEIGHT = 16f
+		const val SECTION_RULE_OFFSET = -2f
+		const val SECTION_RULE_SPACING = 12f
 		val ACCENT_COLOR = Color(31, 78, 91)
 		val BODY_COLOR = Color(38, 45, 54)
 		val RULE_COLOR = Color(196, 213, 216)

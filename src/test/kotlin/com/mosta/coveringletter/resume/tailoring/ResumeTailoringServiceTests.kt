@@ -42,7 +42,10 @@ class ResumeTailoringServiceTests {
 	@Test
 	fun `tailors resume using selected resume and supporting documents`() {
 		resumeStore.saveBytes("resume.pdf", pdfGenerator.create("John Doe. Software engineer."))
-		supportingDocumentStore.saveBytes("project.pdf", pdfGenerator.create("Built agentic workflows for customers."))
+		supportingDocumentStore.saveBytes(
+			"project.pdf",
+			pdfGenerator.create("Built agentic workflows for customers.\nSpring Professional Developer")
+		)
 		supportingDocumentStore.select(setOf(supportingDocumentStore.list().single().id))
 
 		val result = service.tailor("Forward Deployed Engineer at Acme").block()
@@ -50,6 +53,7 @@ class ResumeTailoringServiceTests {
 		assertEquals("Forward Deployed Engineer at Acme", mockGenerator.lastJobDescription)
 		assertTrue(mockGenerator.lastResume.contains("John Doe"))
 		assertTrue(mockGenerator.lastSupportingDocuments.contains("agentic workflows"))
+		assertTrue(mockGenerator.lastSupportingDocuments.contains("Spring Professional Developer"))
 		assertEquals("Tailored resume content", result?.resume)
 	}
 

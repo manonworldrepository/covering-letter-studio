@@ -1,9 +1,11 @@
 package com.mosta.coveringletter.pdf
 
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.cos.COSNumber
 import org.apache.pdfbox.contentstream.operator.Operator
 import org.apache.pdfbox.pdfparser.PDFStreamParser
 import org.apache.pdfbox.text.PDFTextStripper
+import org.apache.pdfbox.text.TextPosition
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -69,6 +71,53 @@ class ResumePdfGeneratorTests {
 	}
 
 	@Test
+	fun `places section and experience rules in text free gaps`() {
+		val pdf = generator.create(
+			"""
+				Alex Morgan
+
+				EXPERIENCE
+				Senior Engineer at Acme
+				- Improved deployment time by 40%.
+
+				Staff Engineer at Globex
+				- Led customer workshops and delivery.
+
+				EDUCATION
+				BSc Computer Science
+			""".trimIndent()
+		)
+
+		Loader.loadPDF(pdf).use { document ->
+			val page = document.getPage(0)
+			val rulePositions = horizontalRulePositionsFromTop(page)
+			val textBounds = mutableListOf<TextBounds>()
+			val stripper = object : PDFTextStripper() {
+				override fun processTextPosition(text: TextPosition) {
+					textBounds.add(TextBounds(text.unicode, text.yDirAdj, text.yDirAdj + text.heightDir))
+					super.processTextPosition(text)
+				}
+			}
+			stripper.getText(document)
+
+			assertEquals(3, rulePositions.size)
+			rulePositions.forEach { ruleY ->
+				val nearestTextGap = textBounds.minOf { bounds ->
+					when {
+						ruleY < bounds.top -> bounds.top - ruleY
+						ruleY > bounds.bottom -> ruleY - bounds.bottom
+						else -> 0f
+					}
+				}
+				assertTrue(
+					nearestTextGap >= 6f,
+					"Expected horizontal rule at y=$ruleY to have at least 6 points of clearance from text; found $nearestTextGap near ${textBounds.minBy { bounds -> if (ruleY < bounds.top) bounds.top - ruleY else if (ruleY > bounds.bottom) ruleY - bounds.bottom else 0f }}"
+				)
+			}
+		}
+	}
+
+	@Test
 	fun `creates additional pages rather than dropping longer resume content`() {
 		val resume = buildString {
 			appendLine("Alex Morgan")
@@ -86,4 +135,22 @@ class ResumePdfGeneratorTests {
 			assertTrue(text.contains("outcome number 160"))
 		}
 	}
+
+	private fun horizontalRulePositionsFromTop(page: org.apache.pdfbox.pdmodel.PDPage): List<Float> {
+		val tokens = PDFStreamParser(page).parse()
+		val positions = mutableListOf<Float>()
+		var moveToY: Float? = null
+		var lineToY: Float? = null
+		tokens.forEachIndexed { index, token ->
+			if (token !is Operator) return@forEachIndexed
+			when (token.name) {
+				"m" -> moveToY = (tokens[index - 1] as COSNumber).floatValue()
+				"l" -> lineToY = (tokens[index - 1] as COSNumber).floatValue()
+				"S" -> moveToY?.takeIf { it == lineToY }?.let { positions.add(page.mediaBox.height - it) }
+			}
+		}
+		return positions
+	}
+
+	private data class TextBounds(val text: String, val top: Float, val bottom: Float)
 }

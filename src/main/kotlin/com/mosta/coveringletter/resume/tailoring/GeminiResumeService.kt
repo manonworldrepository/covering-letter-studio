@@ -27,7 +27,14 @@ class GeminiResumeService(
 		supportingDocuments: String,
 		accountEmail: String?
 	): Mono<GeneratedResume> {
-		val prompt = """
+		val prompt = buildPrompt(jobDescription, resume, supportingDocuments)
+
+		return geminiGenerationClient.generate(prompt, accountEmail)
+			.map { GeneratedResume(it.content, it.jobTitle, it.applicantName, it.companyName) }
+	}
+
+	companion object {
+		internal fun buildPrompt(jobDescription: String, resume: String, supportingDocuments: String): String = """
 			Identify the primary job title from the job description and create a complete, tailored
 			resume for that role using clear section headings and concise, ATS-friendly plain text.
 			Use only facts present in the resume and supporting documents; never invent experience,
@@ -39,7 +46,12 @@ class GeminiResumeService(
 			documents. Highlight measurable impact and before-and-after outcomes when the documents
 			provide evidence. Never invent or estimate metrics, experience, skills, qualifications,
 			employers, dates, or outcomes; do not imply an impact that the source documents do not
-			establish. Preserve accurate career details and include a concise professional summary,
+			establish. List every certification and professional credential found in the resume or
+			supporting documents in a dedicated CERTIFICATIONS section, even when a credential is not
+			directly relevant to the job. Preserve each credential's full source wording and include its
+			issuer, date, or status when provided. Do not omit, shorten, or replace a credential with a
+			generic skill, and do not infer certifications from skills or training. Preserve accurate
+			career details and include a concise professional summary,
 			skills, experience, education, and relevant projects where the source material supports them.
 			Identify the hiring company from the job description. Return an empty companyName if it
 			cannot be confidently identified; do not infer or invent an employer.
@@ -61,8 +73,5 @@ class GeminiResumeService(
 			${supportingDocuments.ifBlank { "No supporting documents provided." }}
 			</Supporting documents>
 		""".trimIndent()
-
-		return geminiGenerationClient.generate(prompt, accountEmail)
-			.map { GeneratedResume(it.content, it.jobTitle, it.applicantName, it.companyName) }
 	}
 }

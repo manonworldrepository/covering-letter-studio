@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.26] - 2026-11-28
+
+### Fixed
+- Preserved source-supported certifications in tailored resumes and improved spacing of PDF rules between text
+
 ## [v3.3.25] - 2026-11-28
 
 ### Changed
