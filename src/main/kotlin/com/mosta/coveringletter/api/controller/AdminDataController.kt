@@ -3,12 +3,15 @@ package com.mosta.coveringletter.api.controller
 import com.mosta.coveringletter.api.response.AdminWorkspaceResponse
 import com.mosta.coveringletter.api.response.DocumentViewResponse
 import com.mosta.coveringletter.appliedjobs.AppliedJobStore
+import com.mosta.coveringletter.resume.ResumeOption
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.settings.AllowedEmailsService
+import com.mosta.coveringletter.supportingdocument.SupportingDocument
 import com.mosta.coveringletter.supportingdocument.SupportingDocumentStore
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.http.server.reactive.ServerHttpResponse
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestParam
@@ -18,6 +21,7 @@ import java.nio.charset.StandardCharsets
 import java.security.Principal
 import java.time.LocalDate
 import org.springframework.web.util.UriUtils
+import reactor.core.publisher.Mono
 
 @RestController
 class AdminDataController(
@@ -69,6 +73,12 @@ class AdminDataController(
 		return DocumentResponseHelper.createInlineResponseEntity(filename, bytes)
 	}
 
+	@DeleteMapping("/api/admin/resumes/{id}")
+	fun deleteResume(@PathVariable id: String, @RequestParam email: String, principal: Principal): ResumeOption {
+		requireAdminAndKnownAccount(principal.name, email)
+		return resumeStore.delete(id, email)
+	}
+
 	@GetMapping("/api/admin/supporting-documents/{id}/view")
 	fun viewSupportingDocument(
 		@PathVariable id: String,
@@ -89,6 +99,16 @@ class AdminDataController(
 		requireAdminAndKnownAccount(principal.name, email)
 		val (filename, bytes) = supportingDocumentStore.getDocumentBytes(id, email)
 		return DocumentResponseHelper.createInlineResponseEntity(filename, bytes)
+	}
+
+	@DeleteMapping("/api/admin/supporting-documents/{id}")
+	fun deleteSupportingDocument(
+		@PathVariable id: String,
+		@RequestParam email: String,
+		principal: Principal
+	): Mono<SupportingDocument> {
+		requireAdminAndKnownAccount(principal.name, email)
+		return supportingDocumentStore.delete(id, email)
 	}
 
 	private fun requireAdminAndKnownAccount(adminEmail: String, ownerEmail: String) {

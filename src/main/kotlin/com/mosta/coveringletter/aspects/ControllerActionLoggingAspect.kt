@@ -184,4 +184,14 @@ class ControllerActionLoggingAspect(
 	fun logDownloadResumePdf() {
 		logs.record("Downloaded a tailored resume PDF")
 	}
+
+	@AfterReturning("execution(* com.mosta.coveringletter.api.controller.AdminDataController.deleteResume(..))")
+	fun logAdminDeleteResume() {
+		logs.record("Removed account resume")
+	}
+
+	@AfterReturning("execution(* com.mosta.coveringletter.api.controller.AdminDataController.deleteSupportingDocument(..))")
+	fun logAdminDeleteSupportingDocument() {
+		logs.record("Removed account supporting document")
+	}
 }

@@ -26,9 +26,11 @@ test("account data loader renders documents using the DOM document", async () =>
   const createElement = (tagName) => ({
     tagName,
     children: [],
+    listeners: {},
     classList: { add() {}, remove() {} },
     appendChild(child) { this.children.push(child); },
-    addEventListener() {}
+    addEventListener(event, handler) { this.listeners[event] = handler; },
+    setAttribute(name, value) { this[name] = value; }
   });
   const dom = { createElement };
   const adminDataStatus = { classList: { add() {}, remove() {} }, textContent: "" };
@@ -42,6 +44,8 @@ test("account data loader renders documents using the DOM document", async () =>
     resumes: [{ id: "resume-1", filename: "resume.pdf" }],
     supportingDocuments: [{ id: "document-1", filename: "reference.pdf" }]
   }];
+  const previewUrls = [];
+  const pendingDeletes = [];
   const loadAdminWorkspaces = new Function(
     "document",
     "currentUserIsAdmin",
@@ -49,13 +53,50 @@ test("account data loader renders documents using the DOM document", async () =>
     "adminWorkspacesList",
     "requestJson",
     "openStoredDocumentViewer",
+    "showAdminDocumentDeleteModal",
     `return (${loaderSource});`
-  )(dom, true, adminDataStatus, adminWorkspacesList, async () => accounts, () => {});
+  )(
+    dom,
+    true,
+    adminDataStatus,
+    adminWorkspacesList,
+    async () => accounts,
+    (url) => previewUrls.push(url),
+    (...args) => pendingDeletes.push(args)
+  );
 
   await loadAdminWorkspaces();
 
   assert.equal(adminDataStatus.textContent, "");
   assert.equal(adminWorkspacesList.children.length, 1);
-  assert.equal(adminWorkspacesList.children[0].children[2].children[0].textContent, "resume.pdf");
-  assert.equal(adminWorkspacesList.children[0].children[4].children[0].textContent, "reference.pdf");
+  const resumeRow = adminWorkspacesList.children[0].children[2].children[0];
+  const resumeActions = resumeRow.children[1].children;
+  assert.equal(resumeRow.children[0].tagName, "span");
+  assert.equal(resumeRow.children[0].textContent, "resume.pdf");
+  assert.deepEqual(resumeActions.map((button) => button.textContent), ["Preview", "Delete"]);
+  resumeActions[0].listeners.click();
+  resumeActions[1].listeners.click();
+  assert.deepEqual(previewUrls, ["/api/admin/resumes/resume-1/view?email=person%40example.com"]);
+  assert.deepEqual(pendingDeletes, [["person@example.com", "resumes", accounts[0].resumes[0]]]);
+
+  const documentRow = adminWorkspacesList.children[0].children[4].children[0];
+  assert.equal(documentRow.children[0].textContent, "reference.pdf");
+  assert.deepEqual(documentRow.children[1].children.map((button) => button.textContent), ["Preview", "Delete"]);
+  documentRow.children[1].children[0].listeners.click();
+  documentRow.children[1].children[1].listeners.click();
+  assert.deepEqual(previewUrls[1], "/api/admin/supporting-documents/document-1/view?email=person%40example.com");
+  assert.deepEqual(pendingDeletes[1], ["person@example.com", "supporting-documents", accounts[0].supportingDocuments[0]]);
+});
+
+test("top menu uses compact labels and an accessible icon-only settings button", () => {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
+
+  assert.match(html, /id="nav-resume-tailoring"[\s\S]*?\r?\n\s*Resume\r?\n\s*<\/button>/);
+  assert.match(html, /id="nav-applied-jobs"[\s\S]*?\r?\n\s*List Jobs\r?\n\s*<\/button>/);
+  const settingsButton = html.match(/<button id="settings-open"[\s\S]*?<\/button>/)?.[0];
+  assert.ok(settingsButton, "expected the Settings menu button");
+  assert.match(settingsButton, /aria-label="Settings"/);
+  assert.match(settingsButton, /<svg[\s\S]*?aria-hidden="true"/);
+  assert.doesNotMatch(settingsButton, /Settings\s*<\/button>/);
 });

@@ -13,10 +13,10 @@
     html { scroll-behavior: smooth; }
     body { margin: 0; }
     header { position: sticky; top: 0; z-index: 6; padding: 14px max(24px, calc((100% - 1040px) / 2)); background: #3158d5; border-bottom: 2px solid #2448bd; box-shadow: 0 2px 8px #17203318; color: #fff; }
-    .header-inner { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
-    .header-inner .brand { flex: 1 1 auto; }
-    .header-inner .nav-menu { flex: 0 0 auto; margin: 0 auto; }
-    .header-inner .user-info { flex: 1 1 auto; justify-content: flex-end; }
+    .header-inner { display: flex; align-items: center; flex-wrap: nowrap; gap: 12px; }
+    .header-inner .brand { flex: 0 0 auto; }
+    .header-inner .nav-menu { flex: 0 1 auto; margin: 0; }
+    .header-inner .user-info { flex: 0 0 auto; justify-content: flex-end; margin-left: auto; }
     .brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 720; letter-spacing: -.3px; color: #fff; }
     .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #fff; color: #3158d5; font-weight: 800; }
     main { width: min(100% - 32px, 920px); margin: 44px auto 72px; }
@@ -139,9 +139,14 @@
     .generation-progress-track { height: 10px; overflow: hidden; border-radius: 999px; background: #e6eaf2; }
     .generation-progress-bar { width: 0; height: 100%; border-radius: inherit; background: #3158d5; transition: width .25s ease; }
     .generation-progress-details { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; color: #59667e; font-size: 12px; }
+    @media (max-width: 900px) {
+      .header-inner { flex-wrap: wrap; }
+      .header-inner .brand { flex: 1 1 auto; }
+      .header-inner .nav-menu { order: 3; flex: 1 1 100%; justify-content: center; flex-wrap: wrap; }
+    }
     @media (max-width: 580px) { header { padding-top: 14px; padding-bottom: 14px; } main { margin-top: 30px; } }
     .nav-menu { display: flex; align-items: center; gap: 4px; background: rgba(0, 0, 0, 0.14); border-radius: 10px; padding: 4px; }
-    .nav-menu button { display: inline-flex; align-items: center; gap: 6px; width: auto; max-width: none; flex: none; border-radius: 8px; padding: 8px 16px; font-size: 14px; font-weight: 600; background: transparent; color: #fff; border: none; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+    .nav-menu button { display: inline-flex; align-items: center; gap: 4px; width: auto; max-width: none; flex: none; border-radius: 8px; padding: 7px 8px; font-size: 13px; font-weight: 600; background: transparent; color: #fff; border: none; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
     .nav-menu button:hover { background: #fff; color: #3158d5; }
     .nav-menu button.active { background: #fff; color: #3158d5; box-shadow: 0 1px 3px #17203324; }
     .nav-menu button.active:hover { background: #fff; color: #2448bd; }
@@ -200,7 +205,10 @@
     .admin-workspace-card h2 { margin: 0 0 12px; font-size: 17px; overflow-wrap: anywhere; }
     .admin-workspace-card h3 { margin: 14px 0 8px; font-size: 14px; }
     .admin-workspace-files { display: grid; gap: 6px; }
-    .admin-workspace-files button { text-align: left; overflow-wrap: anywhere; }
+    .admin-workspace-file { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .admin-workspace-file-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .admin-workspace-file-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+    .admin-workspace-file-actions button { width: auto; max-width: none; flex: 0 0 auto; padding: 5px 9px; font-size: 12px; }
     .applied-jobs-table .col-owner { min-width: 170px; overflow-wrap: anywhere; }
     .user-info { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #fff; }
     .user-avatar { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.25); display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #fff; flex-shrink: 0; }
@@ -241,19 +249,18 @@
         </button>
         <button id="nav-resume-tailoring" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="12" y2="13"/><line x1="8" y1="17" x2="11" y2="17"/><path d="m18.5 12.5 3 3L16 21l-3.5 1 1-3.5 6-6z"/></svg>
-          Tailor Resume
+          Resume
         </button>
         <button id="nav-applied-jobs" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg>
-          Applied Jobs
+          List Jobs
         </button>
         <button id="nav-admin-data" type="button" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1"/><path d="M16 11a3 3 0 1 0 0-6"/><path d="M18 14a5 5 0 0 1 3 5v1"/></svg>
           Account Data
         </button>
-        <button id="settings-open" type="button" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Settings
+        <button id="settings-open" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18a2.1 2.1 0 0 0 3 3l5.3-5.3a5 5 0 0 0 6.4-6.4l-3.1 3.1-3.5-3.5 3.1-3.1z"/></svg>
         </button>
       </nav>
       <div id="user-info" class="user-info" hidden>
@@ -637,6 +644,18 @@
         <button class="danger" id="confirm-clear-all-yes" type="button">Yes</button>
         <button class="secondary" id="confirm-clear-all-no" type="button">No</button>
       </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="admin-delete-document-modal" hidden>
+    <section class="card modal confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-delete-document-title">
+      <h2 id="admin-delete-document-title">Delete account file?</h2>
+      <p id="admin-delete-document-message"></p>
+      <div class="confirm-actions">
+        <button class="danger" id="admin-delete-document-confirm" type="button">Delete</button>
+        <button class="secondary" id="admin-delete-document-cancel" type="button">Cancel</button>
+      </div>
+      <div class="status" id="admin-delete-document-status" role="status" aria-live="polite"></div>
     </section>
   </div>
 
@@ -2745,6 +2764,11 @@
     const adminDataPage = document.querySelector("#admin-data-page");
     const adminWorkspacesList = document.querySelector("#admin-workspaces-list");
     const adminDataStatus = document.querySelector("#admin-data-status");
+    const adminDeleteDocumentModal = document.querySelector("#admin-delete-document-modal");
+    const adminDeleteDocumentMessage = document.querySelector("#admin-delete-document-message");
+    const adminDeleteDocumentConfirm = document.querySelector("#admin-delete-document-confirm");
+    const adminDeleteDocumentCancel = document.querySelector("#admin-delete-document-cancel");
+    const adminDeleteDocumentStatus = document.querySelector("#admin-delete-document-status");
     const resumeTailoringPage = document.querySelector("#resume-tailoring-page");
     const navCoverLetter = document.querySelector("#nav-cover-letter");
     const navResumeTailoring = document.querySelector("#nav-resume-tailoring");
@@ -2773,6 +2797,7 @@
     let appliedJobsPageSize = Number(appliedJobsPageSizeSelect.value);
     let appliedJobsPageCount = 0;
     let appliedJobsLoadSequence = 0;
+    let pendingAdminDocumentDelete = null;
     const confirmClearAllModal = document.querySelector("#confirm-clear-all-modal");
     const confirmClearAllYes = document.querySelector("#confirm-clear-all-yes");
     const confirmClearAllNo = document.querySelector("#confirm-clear-all-no");
@@ -2791,6 +2816,53 @@
         await loadAppliedJobs();
       } catch (error) {
         console.error("Failed to clear applied jobs:", error);
+      }
+    });
+
+    function showAdminDocumentDeleteModal(accountEmail, endpoint, savedDocument) {
+      pendingAdminDocumentDelete = { accountEmail, endpoint, savedDocument, trigger: document.activeElement };
+      const sharedWarning = savedDocument.shared
+        ? " This shared legacy file will be removed for every account."
+        : "";
+      adminDeleteDocumentMessage.textContent = `Delete ${savedDocument.filename} from ${accountEmail}?${sharedWarning} This action cannot be undone.`;
+      adminDeleteDocumentStatus.textContent = "";
+      adminDeleteDocumentStatus.classList.remove("error");
+      adminDeleteDocumentModal.hidden = false;
+      adminDeleteDocumentConfirm.focus();
+    }
+
+    function dismissAdminDocumentDeleteModal() {
+      if (adminDeleteDocumentConfirm.disabled) return;
+      const trigger = pendingAdminDocumentDelete?.trigger;
+      pendingAdminDocumentDelete = null;
+      adminDeleteDocumentModal.hidden = true;
+      trigger?.focus();
+    }
+
+    adminDeleteDocumentCancel.addEventListener("click", dismissAdminDocumentDeleteModal);
+    adminDeleteDocumentModal.addEventListener("click", (event) => {
+      if (event.target === adminDeleteDocumentModal) dismissAdminDocumentDeleteModal();
+    });
+    adminDeleteDocumentConfirm.addEventListener("click", async () => {
+      const pending = pendingAdminDocumentDelete;
+      if (!pending) return;
+      adminDeleteDocumentConfirm.disabled = true;
+      adminDeleteDocumentCancel.disabled = true;
+      adminDeleteDocumentStatus.textContent = "Deleting file...";
+      adminDeleteDocumentStatus.classList.remove("error");
+      try {
+        const query = new URLSearchParams({ email: pending.accountEmail });
+        const url = `/api/admin/${pending.endpoint}/${encodeURIComponent(pending.savedDocument.id)}?${query.toString()}`;
+        await requestJson(url, { method: "DELETE" });
+        pendingAdminDocumentDelete = null;
+        adminDeleteDocumentModal.hidden = true;
+        await loadAdminWorkspaces();
+      } catch (error) {
+        adminDeleteDocumentStatus.textContent = error.message || "Could not delete the file.";
+        adminDeleteDocumentStatus.classList.add("error");
+      } finally {
+        adminDeleteDocumentConfirm.disabled = false;
+        adminDeleteDocumentCancel.disabled = false;
       }
     });
 
@@ -2868,15 +2940,34 @@
               fileList.appendChild(empty);
             }
             documents.forEach((savedDocument) => {
-              const button = document.createElement("button");
-              button.className = "secondary";
-              button.type = "button";
-              button.textContent = savedDocument.filename;
-              button.addEventListener("click", () => {
+              const fileEntry = document.createElement("div");
+              fileEntry.className = "admin-workspace-file";
+              const filename = document.createElement("span");
+              filename.className = "admin-workspace-file-name";
+              filename.textContent = savedDocument.filename;
+              const actions = document.createElement("div");
+              actions.className = "admin-workspace-file-actions";
+              const preview = document.createElement("button");
+              preview.className = "secondary";
+              preview.type = "button";
+              preview.textContent = "Preview";
+              preview.addEventListener("click", () => {
                 const url = `/api/admin/${endpoint}/${encodeURIComponent(savedDocument.id)}/view?email=${encodeURIComponent(account.email)}`;
                 openStoredDocumentViewer(url);
               });
-              fileList.appendChild(button);
+              const remove = document.createElement("button");
+              remove.className = "danger";
+              remove.type = "button";
+              remove.textContent = "Delete";
+              remove.setAttribute("aria-label", `Delete ${savedDocument.filename}`);
+              remove.addEventListener("click", () => {
+                showAdminDocumentDeleteModal(account.email, endpoint, savedDocument);
+              });
+              actions.appendChild(preview);
+              actions.appendChild(remove);
+              fileEntry.appendChild(filename);
+              fileEntry.appendChild(actions);
+              fileList.appendChild(fileEntry);
             });
             card.appendChild(fileList);
           });

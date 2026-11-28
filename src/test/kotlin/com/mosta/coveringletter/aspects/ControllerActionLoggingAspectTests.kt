@@ -60,6 +60,20 @@ class ControllerActionLoggingAspectTests {
 	}
 
 	@Test
+	fun `logAdminDeleteResume records account resume removal`() {
+		aspect.logAdminDeleteResume()
+
+		assertEquals("Removed account resume", logs.latest().single().action)
+	}
+
+	@Test
+	fun `logAdminDeleteSupportingDocument records account document removal`() {
+		aspect.logAdminDeleteSupportingDocument()
+
+		assertEquals("Removed account supporting document", logs.latest().single().action)
+	}
+
+	@Test
 	fun `logDeleteAppliedJob records removed job message`() {
 		aspect.logDeleteAppliedJob()
 
