@@ -95,7 +95,7 @@ class AppliedJobsPdfGenerator {
         }
     }
 
-    fun createJobList(jobs: List<AppliedJob>): ByteArray {
+    fun createJobList(jobs: List<AppliedJob>, includeOwner: Boolean = false): ByteArray {
         PDDocument().use { document ->
             val font = loadFont(document)
             val pageSize = PDRectangle.A4
@@ -105,8 +105,9 @@ class AppliedJobsPdfGenerator {
             val lineHeight = bodyFontSize * 1.4f
 
             val colTitleX = margin
-            val colCompanyX = margin + 160f
-            val colStatusX = margin + 320f
+            val colCompanyX = margin + if (includeOwner) 115f else 160f
+            val colOwnerX = margin + 220f
+            val colStatusX = margin + if (includeOwner) 325f else 320f
             val colDateX = pageSize.width - margin - 100f
 
             var page = PDPage(pageSize)
@@ -126,7 +127,13 @@ class AppliedJobsPdfGenerator {
                 s.showText(toSupportedText(font, "Job Title"))
                 s.newLineAtOffset(colCompanyX - colTitleX, 0f)
                 s.showText(toSupportedText(font, "Company"))
-                s.newLineAtOffset(colStatusX - colCompanyX, 0f)
+                if (includeOwner) {
+                    s.newLineAtOffset(colOwnerX - colCompanyX, 0f)
+                    s.showText(toSupportedText(font, "User"))
+                    s.newLineAtOffset(colStatusX - colOwnerX, 0f)
+                } else {
+                    s.newLineAtOffset(colStatusX - colCompanyX, 0f)
+                }
                 s.showText(toSupportedText(font, "Status"))
                 s.newLineAtOffset(colDateX - colStatusX, 0f)
                 s.showText(toSupportedText(font, "Date Applied"))
@@ -168,6 +175,7 @@ class AppliedJobsPdfGenerator {
                     val s = stream!!
                     val titleText = toSupportedText(font, truncate(job.jobTitle, 25))
                     val companyText = toSupportedText(font, truncate(job.company, 15))
+                    val ownerText = toSupportedText(font, truncate(job.ownerEmail ?: "Shared legacy data", 20))
                     val statusText = toSupportedText(font, job.status.name.lowercase().replaceFirstChar { it.uppercase() })
                     val dateText = toSupportedText(font, job.appliedDate.format(dateFormat))
 
@@ -177,7 +185,13 @@ class AppliedJobsPdfGenerator {
                     s.showText(titleText)
                     s.newLineAtOffset(colCompanyX - colTitleX, 0f)
                     s.showText(companyText)
-                    s.newLineAtOffset(colStatusX - colCompanyX, 0f)
+                    if (includeOwner) {
+                        s.newLineAtOffset(colOwnerX - colCompanyX, 0f)
+                        s.showText(ownerText)
+                        s.newLineAtOffset(colStatusX - colOwnerX, 0f)
+                    } else {
+                        s.newLineAtOffset(colStatusX - colCompanyX, 0f)
+                    }
                     s.showText(statusText)
                     s.newLineAtOffset(colDateX - colStatusX, 0f)
                     s.showText(dateText)

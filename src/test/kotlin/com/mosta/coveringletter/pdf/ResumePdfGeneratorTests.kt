@@ -45,6 +45,34 @@ class ResumePdfGeneratorTests {
 	}
 
 	@Test
+	fun `aligns bullet marker vertically with the first line of bullet text`() {
+		val pdf = generator.create("Alex Morgan\n\nEXPERIENCE\n- Delivered measurable results for customers.")
+
+		Loader.loadPDF(pdf).use { document ->
+			val tokens = PDFStreamParser(document.getPage(0)).parse()
+			val marker = tokens.mapIndexedNotNull { index, token ->
+				if (token !is Operator || token.name != "re") return@mapIndexedNotNull null
+				val x = (tokens[index - 4] as COSNumber).floatValue()
+				val y = (tokens[index - 3] as COSNumber).floatValue()
+				val width = (tokens[index - 2] as COSNumber).floatValue()
+				val height = (tokens[index - 1] as COSNumber).floatValue()
+				if (x > 52f && width == 3f && height == 3f) y + height / 2 else null
+			}.first()
+			val bulletTextBaseline = tokens.mapIndexedNotNull { index, token ->
+				if (token !is Operator || token.name != "Td") return@mapIndexedNotNull null
+				val x = (tokens[index - 2] as COSNumber).floatValue()
+				val y = (tokens[index - 1] as COSNumber).floatValue()
+				y.takeIf { x > 62f }
+			}.first()
+
+			assertTrue(
+				marker - bulletTextBaseline in 2f..4f,
+				"Expected the bullet marker to sit on the text's visual center line; marker center=$marker, text baseline=$bulletTextBaseline"
+			)
+		}
+	}
+
+	@Test
 	fun `draws a horizontal divider between experience entries only`() {
 		val pdf = generator.create(
 			"""

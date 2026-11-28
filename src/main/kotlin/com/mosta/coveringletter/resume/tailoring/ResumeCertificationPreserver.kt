@@ -8,6 +8,11 @@ internal object ResumeCertificationPreserver {
 	private val sourceFileHeader = Regex("""^[^:\n]+\.(?:pdf|docx|txt|text|md|csv|log):?$""", RegexOption.IGNORE_CASE)
 	private val markdownHeading = Regex("^#{1,6}\\s+(.+?)\\s*#*\\s*$")
 	private val bulletPrefix = Regex("^(?:[-*•●▪–]\\s*|[0-9]+[.)]\\s*)")
+	private val certificateIdLine = Regex(
+		"""^(?:[A-Za-z]+\s+\d{1,2},?\s+\d{4}\s+)?certificate\s*:\s*[A-Z0-9-]+$""",
+		RegexOption.IGNORE_CASE
+	)
+	private val ocrPrefix = Regex("^[?¿]\\s*")
 	private val certificationHeadings = setOf(
 		"certification", "certifications", "certificate", "certificates", "license", "licenses",
 		"licence", "licences", "professional credentials"
@@ -19,11 +24,12 @@ internal object ResumeCertificationPreserver {
 	)
 
 	fun preserve(generatedResume: String, resume: String, supportingDocuments: String): String {
+		val cleanedResume = cleanGeneratedCertifications(generatedResume)
 		val sourceCredentials = (extractCredentials(resume) + extractCredentials(supportingDocuments))
 			.distinctBy(::normalized)
-		if (sourceCredentials.isEmpty()) return generatedResume
+		if (sourceCredentials.isEmpty()) return cleanedResume
 
-		val lines = generatedResume.lines().toMutableList()
+		val lines = cleanedResume.lines().toMutableList()
 		val headerIndex = lines.indexOfFirst { isCertificationHeading(it) }
 		val sectionEnd = if (headerIndex >= 0) {
 			((headerIndex + 1) until lines.size).firstOrNull { isOtherSectionHeading(lines[it]) } ?: lines.size
@@ -32,15 +38,31 @@ internal object ResumeCertificationPreserver {
 		}
 		val existingSection = if (headerIndex >= 0) lines.subList(headerIndex + 1, sectionEnd).joinToString("\n") else ""
 		val missingCredentials = sourceCredentials.filterNot { existingSection.containsNormalized(it) }
-		if (missingCredentials.isEmpty()) return generatedResume
+		if (missingCredentials.isEmpty()) return cleanedResume
 
 		val credentialLines = missingCredentials.map { "- $it" }
 		if (headerIndex < 0) {
-			return generatedResume.trimEnd() + "\n\nCERTIFICATIONS\n" + credentialLines.joinToString("\n")
+			return cleanedResume.trimEnd() + "\n\nCERTIFICATIONS\n" + credentialLines.joinToString("\n")
 		}
 
 		lines.addAll(sectionEnd, credentialLines)
 		return lines.joinToString("\n")
+	}
+
+	private fun cleanGeneratedCertifications(generatedResume: String): String {
+		val lines = generatedResume.lines()
+		val headerIndex = lines.indexOfFirst { isCertificationHeading(it) }
+		if (headerIndex < 0) return generatedResume
+		val sectionEnd = ((headerIndex + 1) until lines.size)
+			.firstOrNull { isOtherSectionHeading(lines[it]) } ?: lines.size
+
+		return lines.mapIndexedNotNull { index, line ->
+			if (index <= headerIndex || index >= sectionEnd || line.isBlank()) {
+				line
+			} else {
+				cleanCertificateLine(line)
+			}
+		}.joinToString("\n")
 	}
 
 	private fun extractCredentials(source: String): List<String> {
@@ -62,12 +84,27 @@ internal object ResumeCertificationPreserver {
 			}
 
 			if (inCertificationSection || credentialIndicator.containsMatchIn(line)) {
-				credentials += line
+				cleanCertificateLine(line)?.let(credentials::add)
 			}
 		}
 
 		return credentials.toList()
 	}
+
+	private fun cleanCertificateLine(line: String): String? {
+		val trimmed = line.trim()
+		val prefix = bulletPrefix.find(trimmed)?.value.orEmpty()
+		val credential = trimmed.removePrefix(prefix).replace(ocrPrefix, "").trim()
+		if (credential.isBlank() || isCertificateArtifact(credential)) return null
+		return prefix + credential
+	}
+
+	private fun isCertificateArtifact(line: String): Boolean =
+		certificateIdLine.matches(line) ||
+		line.equals("English Certificate", ignoreCase = true) ||
+		line.contains("has successfully completed", ignoreCase = true) ||
+		line.contains("has earned level", ignoreCase = true) ||
+		line.startsWith("Certificate of Completion", ignoreCase = true)
 
 	private fun cleanLine(line: String): String = line.trim()
 		.replace(markdownHeading, "$1")

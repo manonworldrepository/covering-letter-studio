@@ -3,6 +3,7 @@ package com.mosta.coveringletter.api
 import com.mosta.coveringletter.api.controller.AdminDataController
 import com.mosta.coveringletter.appliedjobs.AppliedJobStore
 import com.mosta.coveringletter.documents.DocumentTextExtractor
+import com.mosta.coveringletter.pdf.AppliedJobsPdfGenerator
 import com.mosta.coveringletter.pdf.CoverLetterPdfGenerator
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.settings.AllowedEmailsService
@@ -14,7 +15,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.text.PDFTextStripper
 import org.springframework.http.HttpStatus
+import org.springframework.mock.http.server.reactive.MockServerHttpResponse
 import org.springframework.web.server.ResponseStatusException
 import java.nio.file.Path
 
@@ -37,7 +41,7 @@ class AdminDataControllerTests {
 		resumes = ResumeStore(DocumentTextExtractor(), dataDirectory.toString())
 		documents = SupportingDocumentStore(DocumentTextExtractor(), dataDirectory.toString())
 		jobs = AppliedJobStore(dataDirectory.toString())
-		controller = AdminDataController(allowedEmails, resumes, documents, jobs)
+		controller = AdminDataController(allowedEmails, resumes, documents, jobs, AppliedJobsPdfGenerator())
 	}
 
 	@Test
@@ -73,6 +77,35 @@ class AdminDataControllerTests {
 		val denied = assertThrows(ResponseStatusException::class.java) {
 			controller.appliedJobs("", "date", "desc", null, null, otherUser)
 		}
+		assertEquals(HttpStatus.FORBIDDEN, denied.statusCode)
+	}
+
+	@Test
+	fun `admin PDF exports support filtered and complete cross-account application lists`() {
+		jobs.add("Legacy Corp", "Shared Role", "Shared description")
+		jobs.add("User Corp", "User Role", "User description", otherUser.name)
+
+		val filteredResponse = MockServerHttpResponse()
+		val filteredPdf = controller.downloadAppliedJobsPdf("User Corp", "date", "desc", null, null, filteredResponse, admin)
+		val filteredText = Loader.loadPDF(filteredPdf).use { PDFTextStripper().getText(it) }
+		assertTrue(filteredText.contains("Applied Jobs (1)"))
+		assertTrue(filteredText.contains(otherUser.name))
+		assertFalse(filteredText.contains("Shared Role"))
+		assertEquals("application/pdf", filteredResponse.headers.contentType.toString())
+
+		val allPdf = controller.downloadAppliedJobsPdf("", "date", "desc", null, null, MockServerHttpResponse(), admin)
+		val allText = Loader.loadPDF(allPdf).use { PDFTextStripper().getText(it) }
+		assertTrue(allText.contains("Applied Jobs (2)"))
+		assertTrue(allText.contains("Shared legacy data"))
+		assertTrue(allText.contains(otherUser.name))
+	}
+
+	@Test
+	fun `regular user cannot download the cross-account applied jobs PDF`() {
+		val denied = assertThrows(ResponseStatusException::class.java) {
+			controller.downloadAppliedJobsPdf("", "date", "desc", null, null, MockServerHttpResponse(), otherUser)
+		}
+
 		assertEquals(HttpStatus.FORBIDDEN, denied.statusCode)
 	}
 

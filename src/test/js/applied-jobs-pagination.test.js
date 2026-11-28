@@ -132,15 +132,14 @@ test("only applied-job owners and shared rows show the remove action", () => {
   assert.equal(canDeleteJob("admin@example.com", true, { shared: true, ownerEmail: "Shared legacy data" }), true);
 });
 
-test("applied-job clear actions use only deletable jobs and keep admin Clear All hidden", () => {
+test("Delete All is available for owned and shared jobs, including in the admin grid", () => {
   const script = getInlineApplicationScript();
   const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
-  const removableJobsSource = script.match(/const removableJobs = currentUserIsAdmin \? \[\] : jobs\.filter\(\(job\) => job\.shared \|\| ownsAppliedJob\(job\)\);/)?.[0];
+  const removableJobsSource = script.match(/const removableJobs = jobs\.filter\(\(job\) => job\.shared \|\| ownsAppliedJob\(job\)\);/)?.[0];
 
-  assert.ok(removableJobsSource, "expected a scoped removable-jobs list for Clear All");
+  assert.ok(removableJobsSource, "expected a scoped removable-jobs list");
   const getRemovableJobs = new Function(
     "jobs",
-    "currentUserIsAdmin",
     "currentUserEmail",
     `${ownershipSource}\n${removableJobsSource}\nreturn removableJobs;`
   );
@@ -150,6 +149,43 @@ test("applied-job clear actions use only deletable jobs and keep admin Clear All
     { id: "shared", ownerEmail: "Shared legacy data", shared: true }
   ];
 
-  assert.deepEqual(getRemovableJobs(jobs, false, "user@example.com").map((job) => job.id), ["owned", "shared"]);
-  assert.deepEqual(getRemovableJobs(jobs, true, "admin@example.com"), []);
+  assert.deepEqual(getRemovableJobs(jobs, "user@example.com").map((job) => job.id), ["owned", "shared"]);
+  assert.deepEqual(getRemovableJobs(jobs, "admin@example.com"), [
+    { id: "shared", ownerEmail: "Shared legacy data", shared: true }
+  ]);
+  assert.match(script, /actionsHeaderDiv\.appendChild\(clearAllBtn\);/);
+  assert.match(script, /params\.append\("ids", id\)/);
+  assert.match(script, /clearAllBtn\.textContent = "Delete All";/);
+});
+
+test("applied-jobs exports distinguish filtered results from the unfiltered list for admins and users", () => {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
+  const script = getInlineApplicationScript();
+  const urlBuilderSource = script.match(/function buildAppliedJobsPdfUrl\(includeFilters\) \{[\s\S]*?\n    \}/)?.[0];
+
+  assert.match(html, /id="applied-jobs-export-filtered"[^>]*>Export filtered results as PDF<\/button>/);
+  assert.match(html, /id="applied-jobs-export-all"[^>]*>Export all jobs as PDF<\/button>/);
+  assert.doesNotMatch(script, /#applied-jobs-export-(?:all|filtered)["']\)\.hidden\s*=\s*currentUserIsAdmin/);
+  assert.ok(urlBuilderSource, "expected a shared applied-jobs PDF URL builder");
+
+  const getUrl = (isAdmin, includeFilters) => {
+    const buildAppliedJobsQueryParams = () => new URLSearchParams({ search: "Acme", dateFrom: "2026-01-01" });
+    const appliedJobsSort = { value: "company" };
+    const appliedJobsSortAsc = true;
+    return new Function(
+      "URLSearchParams",
+      "currentUserIsAdmin",
+      "buildAppliedJobsQueryParams",
+      "appliedJobsSort",
+      "appliedJobsSortAsc",
+      "includeFilters",
+      `${urlBuilderSource}\nreturn buildAppliedJobsPdfUrl(includeFilters);`
+    )(URLSearchParams, isAdmin, buildAppliedJobsQueryParams, appliedJobsSort, appliedJobsSortAsc, includeFilters);
+  };
+
+  assert.equal(getUrl(false, true), "/api/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(false, false), "/api/applied-jobs/pdf?sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(true, true), "/api/admin/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(true, false), "/api/admin/applied-jobs/pdf?sortBy=company&sortOrder=asc");
 });

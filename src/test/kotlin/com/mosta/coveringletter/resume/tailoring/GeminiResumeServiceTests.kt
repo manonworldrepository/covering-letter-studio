@@ -17,6 +17,8 @@ class GeminiResumeServiceTests {
 		assertTrue(prompt.contains("List every certification and professional credential"))
 		assertTrue(prompt.contains("CERTIFICATIONS"))
 		assertTrue(prompt.contains("Spring Professional Developer"))
+		assertTrue(prompt.contains("certificate IDs"))
+		assertTrue(prompt.contains("has successfully completed"))
 	}
 
 	@Test
@@ -64,5 +66,37 @@ class GeminiResumeServiceTests {
 
 		assertTrue(result.contains("Spring Professional Developer"))
 		assertFalse(result.contains("Unrelated project description"))
+	}
+
+	@Test
+	fun `removes certificate document boilerplate from generated certifications`() {
+		val generated = """
+			Alex Morgan
+
+			CERTIFICATIONS
+			MongoDB Java Developer Path (Issued 07-18-2025)
+			Redis Certified Developer (Issued Nov 7, 2023)
+			- ? German - A1 Certified
+			- November 7, 2023 Certificate: 86391681
+			- has successfully completed the following certification:
+			- English Certificate
+			- has successfully completed the EF SET Certificate and has earned level:
+			- Certificate of Completion- CERTIFICATE OF
+
+			EXPERIENCE
+			Software Engineer
+		""".trimIndent()
+
+		val result = ResumeCertificationPreserver.preserve(generated, "", "")
+
+		assertTrue(result.contains("MongoDB Java Developer Path (Issued 07-18-2025)"))
+		assertTrue(result.contains("Redis Certified Developer (Issued Nov 7, 2023)"))
+		assertTrue(result.contains("German - A1 Certified"))
+		assertTrue(result.contains("- German - A1 Certified"))
+		assertFalse(result.contains("? German"))
+		assertFalse(result.contains("86391681"))
+		assertFalse(result.contains("has successfully completed"))
+		assertFalse(result.contains("English Certificate"))
+		assertFalse(result.contains("Certificate of Completion"))
 	}
 }

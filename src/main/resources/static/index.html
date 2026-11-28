@@ -512,7 +512,8 @@
       <section class="card" aria-labelledby="applied-jobs-heading">
         <h2 id="applied-jobs-heading" class="section-heading-strip">Your applications</h2>
         <div class="actions" style="margin-bottom:12px">
-          <button class="primary" id="applied-jobs-export-all" type="button">Export all as PDF</button>
+          <button class="primary" id="applied-jobs-export-filtered" type="button">Export filtered results as PDF</button>
+          <button class="secondary" id="applied-jobs-export-all" type="button">Export all jobs as PDF</button>
         </div>
         <div class="applied-jobs-search-row">
           <div class="field">
@@ -1169,7 +1170,6 @@
         document.querySelector("#nav-admin-data").hidden = !currentUserIsAdmin;
         document.querySelector(".settings-email-section").hidden = !currentUserIsAdmin;
         document.querySelector(".settings-reset-section").hidden = !currentUserIsAdmin;
-        document.querySelector("#applied-jobs-export-all").hidden = currentUserIsAdmin;
         const userInfo = document.querySelector("#user-info");
         const userAvatar = document.querySelector("#user-avatar");
         const userEmail = document.querySelector("#user-email");
@@ -2837,6 +2837,7 @@
     const confirmClearAllModal = document.querySelector("#confirm-clear-all-modal");
     const confirmClearAllYes = document.querySelector("#confirm-clear-all-yes");
     const confirmClearAllNo = document.querySelector("#confirm-clear-all-no");
+    let pendingClearAllJobIds = [];
 
     confirmClearAllNo.addEventListener("click", () => {
       confirmClearAllModal.hidden = true;
@@ -2847,11 +2848,14 @@
     confirmClearAllYes.addEventListener("click", async () => {
       confirmClearAllModal.hidden = true;
       try {
-        const params = buildAppliedJobsQueryParams();
-        await fetch(`/api/applied-jobs?${params.toString()}`, { method: "DELETE", credentials: "same-origin" });
+        const params = new URLSearchParams();
+        pendingClearAllJobIds.forEach((id) => params.append("ids", id));
+        pendingClearAllJobIds = [];
+        const response = await fetch(`/api/applied-jobs?${params.toString()}`, { method: "DELETE", credentials: "same-origin" });
+        if (!response.ok) throw new Error(await response.text() || "Failed to delete applied jobs");
         await loadAppliedJobs();
       } catch (error) {
-        console.error("Failed to clear applied jobs:", error);
+        console.error("Failed to delete applied jobs:", error);
       }
     });
 
@@ -3066,6 +3070,14 @@
       return params;
     }
 
+    function buildAppliedJobsPdfUrl(includeFilters) {
+      const params = includeFilters ? buildAppliedJobsQueryParams() : new URLSearchParams();
+      params.set("sortBy", appliedJobsSort.value);
+      params.set("sortOrder", appliedJobsSortAsc ? "asc" : "desc");
+      const endpoint = currentUserIsAdmin ? "/api/admin/applied-jobs/pdf" : "/api/applied-jobs/pdf";
+      return `${endpoint}?${params.toString()}`;
+    }
+
     function formatAppliedJobDate(value) {
       const date = new Date(value);
       if (Number.isNaN(date.getTime())) return "";
@@ -3112,7 +3124,7 @@
           return;
         }
         appliedJobsEmpty.hidden = true;
-        const removableJobs = currentUserIsAdmin ? [] : jobs.filter((job) => job.shared || ownsAppliedJob(job));
+        const removableJobs = jobs.filter((job) => job.shared || ownsAppliedJob(job));
         const page = AppliedJobsPagination.getPage(jobs, appliedJobsCurrentPage, appliedJobsPageSize);
         appliedJobsCurrentPage = page.page;
         appliedJobsPageCount = page.pageCount;
@@ -3141,8 +3153,8 @@
         const clearAllBtn = document.createElement("button");
         clearAllBtn.className = "btn-clear-all";
         clearAllBtn.type = "button";
-        clearAllBtn.textContent = "Clear All";
-        clearAllBtn.setAttribute("aria-label", "Clear all applied jobs");
+        clearAllBtn.textContent = "Delete All";
+        clearAllBtn.setAttribute("aria-label", "Delete all removable applied jobs");
         clearAllBtn.addEventListener("click", () => {
           const search = appliedJobsSearch.value.trim();
           const dateMode = appliedJobsDateMode.value;
@@ -3150,19 +3162,20 @@
                                (dateMode === "range" && (appliedJobsDateRangeFrom.value || appliedJobsDateRangeTo.value));
           const isFiltered = search || hasDateFilter;
           const count = removableJobs.length;
+          pendingClearAllJobIds = removableJobs.map((job) => job.id);
           if (isFiltered) {
-            document.querySelector("#confirm-clear-all-title").textContent = "Clear filtered jobs";
+            document.querySelector("#confirm-clear-all-title").textContent = "Delete filtered jobs";
             document.querySelector("#confirm-clear-all-message").textContent =
-              `Are you sure you want to delete your ${count} filtered job${count === 1 ? '' : 's'} currently shown? Shared legacy entries will be removed for everyone.`;
+              `Delete the ${count} job${count === 1 ? '' : 's'} you can remove from the filtered results? Shared legacy entries will be removed for everyone.`;
           } else {
-            document.querySelector("#confirm-clear-all-title").textContent = "Clear all applied jobs";
+            document.querySelector("#confirm-clear-all-title").textContent = "Delete all removable jobs";
             document.querySelector("#confirm-clear-all-message").textContent =
-              `Are you sure you want to delete all ${count} of your applied jobs? Shared legacy entries will be removed for everyone.`;
+              `Delete all ${count} jobs you can remove? Other users' private jobs will not be affected.`;
           }
           confirmClearAllModal.hidden = false;
         });
         clearAllBtn.hidden = removableJobs.length === 0;
-        if (!currentUserIsAdmin) actionsHeaderDiv.appendChild(clearAllBtn);
+        actionsHeaderDiv.appendChild(clearAllBtn);
         actionsTh.appendChild(actionsHeaderDiv);
         headerRow.appendChild(actionsTh);
         thead.appendChild(headerRow);
@@ -3400,43 +3413,32 @@
       }
     }
 
-    const exportAllBtn = document.querySelector("#applied-jobs-export-all");
-    const exportAllOriginalText = exportAllBtn.textContent;
-    exportAllBtn.addEventListener("click", async () => {
-      exportAllBtn.textContent = "Loading...";
-      exportAllBtn.disabled = true;
-      const search = appliedJobsSearch.value.trim();
-      const sortBy = appliedJobsSort.value;
-      const sortOrder = appliedJobsSortAsc ? "asc" : "desc";
-      const dateMode = appliedJobsDateMode.value;
-      const params = new URLSearchParams();
-      if (search) params.set("search", search);
-      if (dateMode === "single" && appliedJobsDateFrom.value) {
-        params.set("dateFrom", appliedJobsDateFrom.value);
-        params.set("dateTo", appliedJobsDateFrom.value);
-      } else if (dateMode === "range") {
-        if (appliedJobsDateRangeFrom.value) params.set("dateFrom", appliedJobsDateRangeFrom.value);
-        if (appliedJobsDateRangeTo.value) params.set("dateTo", appliedJobsDateRangeTo.value);
-      }
-      params.set("sortBy", sortBy);
-      params.set("sortOrder", sortOrder);
+    async function downloadAppliedJobsPdf(button, includeFilters) {
+      const originalText = button.textContent;
+      button.textContent = "Loading...";
+      button.disabled = true;
       try {
-        const response = await fetch(`/api/applied-jobs/pdf?${params.toString()}`, { credentials: "same-origin" });
+        const response = await fetch(buildAppliedJobsPdfUrl(includeFilters), { credentials: "same-origin" });
         if (!response.ok) throw new Error(await response.text() || "Failed to export PDF");
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "applied-jobs.pdf";
+        a.download = includeFilters ? "applied-jobs-filtered.pdf" : "applied-jobs-all.pdf";
         document.body.appendChild(a);
         a.click();
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
-        showButtonMessage(exportAllBtn, "Exported", 3000, exportAllOriginalText);
+        showButtonMessage(button, "Exported", 3000, originalText);
       } catch (error) {
-        showButtonMessage(exportAllBtn, error.message || "Failed to export PDF", 3000, exportAllOriginalText);
+        showButtonMessage(button, error.message || "Failed to export PDF", 3000, originalText);
       }
-    });
+    }
+
+    const exportFilteredBtn = document.querySelector("#applied-jobs-export-filtered");
+    const exportAllBtn = document.querySelector("#applied-jobs-export-all");
+    exportFilteredBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportFilteredBtn, true));
+    exportAllBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportAllBtn, false));
 
     async function addAppliedJob(button, originalText, company, jobTitle, jobDescription, missingMessage) {
       if (!company || !jobTitle) {

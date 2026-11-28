@@ -2,6 +2,12 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.28] - 2026-11-28
+
+### Fixed
+- Cleaned certificate artifacts from tailored resumes and aligned PDF bullet markers with their text
+- Restored applied-jobs delete-all behavior and filtered/all PDF exports, including owner labels in admin exports
+
 ## [v3.3.27] - 2026-11-28
 
 ### Fixed

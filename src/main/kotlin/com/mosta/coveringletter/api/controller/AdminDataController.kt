@@ -3,12 +3,15 @@ package com.mosta.coveringletter.api.controller
 import com.mosta.coveringletter.api.response.AdminWorkspaceResponse
 import com.mosta.coveringletter.api.response.DocumentViewResponse
 import com.mosta.coveringletter.appliedjobs.AppliedJobStore
+import com.mosta.coveringletter.pdf.AppliedJobsPdfGenerator
 import com.mosta.coveringletter.resume.ResumeOption
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.settings.AllowedEmailsService
 import com.mosta.coveringletter.supportingdocument.SupportingDocument
 import com.mosta.coveringletter.supportingdocument.SupportingDocumentStore
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.http.server.reactive.ServerHttpResponse
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -28,7 +31,8 @@ class AdminDataController(
 	private val allowedEmails: AllowedEmailsService,
 	private val resumeStore: ResumeStore,
 	private val supportingDocumentStore: SupportingDocumentStore,
-	private val appliedJobStore: AppliedJobStore
+	private val appliedJobStore: AppliedJobStore,
+	private val appliedJobsPdfGenerator: AppliedJobsPdfGenerator
 ) {
 	@GetMapping("/api/admin/workspaces")
 	fun workspaces(principal: Principal): List<AdminWorkspaceResponse> {
@@ -53,6 +57,28 @@ class AdminDataController(
 	) : List<com.mosta.coveringletter.appliedjobs.AppliedJob> {
 		allowedEmails.requireAdmin(principal.name)
 		return appliedJobStore.listAllForAdmin(allowedEmails.allowedEmails(), search, sortBy, sortOrder, dateFrom, dateTo)
+	}
+
+	@GetMapping("/api/admin/applied-jobs/pdf", produces = [MediaType.APPLICATION_PDF_VALUE])
+	fun downloadAppliedJobsPdf(
+		@RequestParam(value = "search", defaultValue = "") search: String,
+		@RequestParam(value = "sortBy", defaultValue = "date") sortBy: String,
+		@RequestParam(value = "sortOrder", defaultValue = "desc") sortOrder: String,
+		@RequestParam(value = "dateFrom", required = false) dateFrom: LocalDate?,
+		@RequestParam(value = "dateTo", required = false) dateTo: LocalDate?,
+		response: ServerHttpResponse,
+		principal: Principal
+	): ByteArray {
+		allowedEmails.requireAdmin(principal.name)
+		val jobs = appliedJobStore.listAllForAdmin(
+			allowedEmails.allowedEmails(), search, sortBy, sortOrder, dateFrom, dateTo
+		)
+		if (jobs.isEmpty()) {
+			throw ResponseStatusException(HttpStatus.BAD_REQUEST, "No jobs to export")
+		}
+		response.headers.contentType = MediaType.APPLICATION_PDF
+		response.headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"applied-jobs.pdf\"")
+		return appliedJobsPdfGenerator.createJobList(jobs, includeOwner = true)
 	}
 
 	@GetMapping("/api/admin/resumes/{id}/view")

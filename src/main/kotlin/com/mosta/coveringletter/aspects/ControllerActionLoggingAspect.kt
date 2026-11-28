@@ -194,4 +194,9 @@ class ControllerActionLoggingAspect(
 	fun logAdminDeleteSupportingDocument() {
 		logs.record("Removed account supporting document")
 	}
+
+	@AfterReturning("execution(* com.mosta.coveringletter.api.controller.AdminDataController.downloadAppliedJobsPdf(..))")
+	fun logAdminDownloadAppliedJobsPdf() {
+		logs.record("Downloaded all-account applied jobs PDF")
+	}
 }

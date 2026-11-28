@@ -86,7 +86,7 @@ class ResumePdfGenerator {
 							val marker = block.marker
 							if (marker == null) {
 								content.setNonStrokingColor(ACCENT_COLOR)
-								content.addRect(margin + 3f, y - 7f, 3f, 3f)
+								content.addRect(margin + 3f, y + fontSize * 0.3f - 1.5f, 3f, 3f)
 								content.fill()
 								content.setNonStrokingColor(color)
 							} else {

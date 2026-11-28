@@ -19,8 +19,9 @@ class AppliedJobsPdfGeneratorTests {
         jobTitle: String = "Software Engineer",
         appliedDate: LocalDateTime = LocalDateTime.of(2026, 11, 9, 10, 0),
         jobDescription: String = "Build great software",
-        status: AppliedJobStatus = AppliedJobStatus.PROGRESSING
-    ) = AppliedJob(id, company, jobTitle, appliedDate, jobDescription, status)
+        status: AppliedJobStatus = AppliedJobStatus.PROGRESSING,
+        ownerEmail: String? = null
+    ) = AppliedJob(id, company, jobTitle, appliedDate, jobDescription, status, ownerEmail)
 
     @Test
     fun `creates a readable single job PDF with all fields`() {
@@ -213,6 +214,18 @@ class AppliedJobsPdfGeneratorTests {
         Loader.loadPDF(pdf).use { document ->
             val text = PDFTextStripper().getText(document)
             assertTrue(text.contains("Status"), "PDF should contain Status column header")
+        }
+    }
+
+    @Test
+    fun `admin job list PDF includes the owner column and account labels`() {
+        val jobs = listOf(sampleJob(ownerEmail = "person@example.com"))
+        val pdf = generator.createJobList(jobs, includeOwner = true)
+
+        Loader.loadPDF(pdf).use { document ->
+            val text = PDFTextStripper().getText(document)
+            assertTrue(text.contains("User"))
+            assertTrue(text.contains("person@example.com"))
         }
     }
 
