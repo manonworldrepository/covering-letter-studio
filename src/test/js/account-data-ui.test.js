@@ -117,12 +117,23 @@ test("settings controls align right and show the API-key toggle active state", (
   assert.doesNotMatch(resetSection, /<h2|class="hint"/);
 });
 
-test("first-run setup aligns role and remove buttons and styles Remove all as danger", () => {
+test("first-run setup stretches role and remove buttons to the email field height", () => {
   const templatePath = path.resolve(__dirname, "../../main/resources/templates/allowed-emails-setup.html");
   const template = readFileSync(templatePath, "utf8");
 
-  assert.match(template, /\.email-row button\s*\{[^}]*height:\s*36px;[^}]*padding:\s*8px 12px;/);
+  assert.match(template, /\.email-row\s*\{[^}]*align-items:\s*stretch;/);
+  assert.match(template, /\.email-row button\s*\{[^}]*padding:\s*8px 12px;/);
+  assert.doesNotMatch(template, /\.email-row button\s*\{[^}]*height:/);
   assert.match(template, /<button class="danger" id="clear-emails"/);
   assert.match(template, /\.danger\s*\{[^}]*background:\s*#dc2626;[^}]*color:\s*#fff;/);
   assert.match(template, /\.danger:hover\s*\{[^}]*background:\s*#b91c1c;/);
+});
+
+test("settings role and remove buttons stretch to the email field height", () => {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
+
+  assert.match(html, /\.settings-email-row\s*\{[^}]*align-items:\s*stretch;/);
+  assert.match(html, /\.settings-email-row button\s*\{[^}]*padding:\s*8px 12px;/);
+  assert.doesNotMatch(html, /\.settings-email-row button\s*\{[^}]*height:/);
 });

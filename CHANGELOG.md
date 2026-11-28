@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.24] - 2026-11-28
+
+### Fixed
+- Matched the allowed-email Admin/Not admin and Remove buttons to the email field height in setup and Settings
+
 ## [v3.3.23] - 2026-11-28
 
 ### Fixed
