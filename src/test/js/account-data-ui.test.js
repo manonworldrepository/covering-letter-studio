@@ -116,3 +116,13 @@ test("settings controls align right and show the API-key toggle active state", (
   assert.ok(resetSection, "expected the admin-only reset action");
   assert.doesNotMatch(resetSection, /<h2|class="hint"/);
 });
+
+test("first-run setup aligns role and remove buttons and styles Remove all as danger", () => {
+  const templatePath = path.resolve(__dirname, "../../main/resources/templates/allowed-emails-setup.html");
+  const template = readFileSync(templatePath, "utf8");
+
+  assert.match(template, /\.email-row button\s*\{[^}]*height:\s*36px;[^}]*padding:\s*8px 12px;/);
+  assert.match(template, /<button class="danger" id="clear-emails"/);
+  assert.match(template, /\.danger\s*\{[^}]*background:\s*#dc2626;[^}]*color:\s*#fff;/);
+  assert.match(template, /\.danger:hover\s*\{[^}]*background:\s*#b91c1c;/);
+});

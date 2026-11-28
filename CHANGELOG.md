@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.23] - 2026-11-28
+
+### Fixed
+- Matched the first-run Admin/Not admin and Remove button heights, and styled “Remove all” as a red danger action
+
 ## [Unreleased]
 
 ### Added

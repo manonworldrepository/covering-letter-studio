@@ -19,7 +19,7 @@
     .email-fields { display: grid; gap: 10px; }
     .email-row { display: flex; align-items: center; gap: 8px; }
     .email-row .email-input { flex: 1; }
-    .email-row button { width: auto; flex: 0 0 auto; }
+    .email-row button { width: auto; flex: 0 0 auto; height: 36px; padding: 8px 12px; }
     .email-row .admin-role-toggle { min-width: 92px; border: 1px solid; font-size: 12px; font-weight: 700; }
     .email-row .admin-role-toggle.is-admin { color: #166534; border-color: #16a34a; background: #dcfce7; }
     .email-row .admin-role-toggle.is-admin:hover { background: #bbf7d0; }
@@ -27,6 +27,8 @@
     .email-row .admin-role-toggle.not-admin:hover { background: #fecdd3; }
     .secondary { border: 1px solid #cbd3e1; background: #fff; color: #172033; }
     .secondary:hover { background: #f2f5fb; }
+    .danger { border: 1px solid #dc2626; background: #dc2626; color: #fff; }
+    .danger:hover { background: #b91c1c; }
     .actions { display: flex; gap: 10px; margin-top: 12px; }
     .actions button { width: auto; flex: 1; }
     .hint { margin: 8px 0 20px; font-size: 12px; }
@@ -48,7 +50,7 @@
       <div id="email-fields" class="email-fields"></div>
       <div class="actions">
         <button class="secondary" id="add-email" type="button">Add email</button>
-        <button class="secondary" id="clear-emails" type="button">Remove all</button>
+        <button class="danger" id="clear-emails" type="button">Remove all</button>
       </div>
       <p class="hint">Add one address per field. Only these accounts will be able to sign in.</p>
       <button id="save-button" type="submit">Save and continue to sign in</button>
