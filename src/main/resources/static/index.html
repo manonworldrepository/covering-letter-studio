@@ -15,8 +15,8 @@
     header { position: sticky; top: 0; z-index: 6; padding: 14px max(24px, calc((100% - 1040px) / 2)); background: #3158d5; border-bottom: 2px solid #2448bd; box-shadow: 0 2px 8px #17203318; color: #fff; }
     .header-inner { display: flex; align-items: center; flex-wrap: nowrap; gap: 12px; }
     .header-inner .brand { flex: 0 0 auto; }
-    .header-inner .nav-menu { flex: 0 1 auto; margin: 0; }
-    .header-inner .user-info { flex: 0 0 auto; justify-content: flex-end; margin-left: auto; }
+    .header-inner .nav-menu { flex: 1 1 auto; justify-content: center; margin: 0; min-width: 0; }
+    .header-inner .user-info { flex: 0 0 auto; justify-content: flex-end; margin-left: 0; }
     .brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 720; letter-spacing: -.3px; color: #fff; }
     .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #fff; color: #3158d5; font-weight: 800; }
     main { width: min(100% - 32px, 920px); margin: 44px auto 72px; }
@@ -69,18 +69,27 @@
     .modal-backdrop { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; padding: 20px; background: #121a2dcc; }
     .modal { width: min(100%, 560px); max-height: min(90vh, 760px); overflow: auto; }
     .settings-email-section { border-top: 1px solid #e6e8ed; padding-top: 18px; }
-    .settings-reset-section { border-top: 1px solid #e6e8ed; padding-top: 18px; }
+    .settings-key-controls { display: flex; align-items: center; gap: 8px; }
+    .settings-key-controls input { flex: 1 1 auto; min-width: 0; }
+    .settings-key-controls button, .settings-button-row button, .settings-actions button { width: auto; max-width: 100%; flex: 0 0 auto; }
+    .settings-button-row { display: flex; justify-content: flex-end; }
+    .settings-model-controls { display: flex; align-items: center; gap: 8px; }
+    .settings-model-controls select { flex: 1 1 auto; min-width: 0; }
+    .settings-actions { justify-content: flex-end; gap: 8px; }
+    .settings-reset-section { display: inline-flex; }
+    #settings-key-visibility.is-visible { color: #166534; border-color: #16a34a; background: #dcfce7; }
+    #settings-key-visibility.is-visible:hover { background: #bbf7d0; }
     .settings-email-list { display: grid; gap: 8px; }
     .settings-email-row { display: flex; align-items: center; gap: 8px; }
     .settings-email-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #d5dae4; border-radius: 9px; font: inherit; }
-    .settings-email-row button { width: auto; max-width: none; flex: 0 0 auto; padding: 8px 12px; }
+    .settings-email-row button { width: auto; max-width: none; flex: 0 0 auto; height: 36px; padding: 8px 12px; }
     .settings-email-row .admin-role-toggle { min-width: 92px; border: 1px solid; font-size: 12px; font-weight: 700; }
     .settings-email-row .admin-role-toggle.is-admin { color: #166534; border-color: #16a34a; background: #dcfce7; }
     .settings-email-row .admin-role-toggle.is-admin:hover { background: #bbf7d0; }
     .settings-email-row .admin-role-toggle.not-admin { color: #991b1b; border-color: #dc2626; background: #fde8ec; }
     .settings-email-row .admin-role-toggle.not-admin:hover { background: #fecdd3; }
-    .settings-email-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-    .settings-email-actions button { width: auto; max-width: none; flex: 1 1 180px; }
+    .settings-email-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .settings-email-actions button { width: auto; max-width: 100%; flex: 0 0 auto; }
     .document-viewer-modal { width: min(100%, 920px); height: min(90vh, 850px); max-height: 90vh; display: flex; flex-direction: column; }
     .document-viewer-heading-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
     .document-viewer-heading-info h2 { margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -388,7 +397,7 @@
           <button class="btn-clear-section" id="clear-resumes" type="button" disabled>Clear all resumes</button>
         </div>
         <div class="actions" style="margin-top:12px">
-          <button class="primary" id="replace-resume-button" type="button">Choose resume</button>
+          <button class="primary" id="replace-resume-button" type="button">Add resume</button>
         </div>
         <ul class="document-list" id="resume-list" aria-label="Choose the resume used for generation"></ul>
         <form id="resume-form" hidden>
@@ -595,7 +604,7 @@
       </div>
       <div class="field">
         <label for="settings-current-key">Gemini API key</label>
-        <div class="actions">
+        <div class="settings-key-controls">
           <input id="settings-current-key" type="password" autocomplete="off" aria-describedby="settings-current-key-hint">
           <button class="secondary" id="settings-key-visibility" type="button" aria-pressed="false">Show</button>
         </div>
@@ -603,9 +612,11 @@
       </div>
       <div class="field">
         <label for="settings-model">Gemini model</label>
-        <button class="primary" id="settings-load-models" type="button">Load available models</button>
+        <div class="settings-model-controls">
+          <button class="primary" id="settings-load-models" type="button">Load available models</button>
+          <select id="settings-model"></select>
+        </div>
         <p class="hint" id="settings-current-model">Currently selected: loading...</p>
-        <select id="settings-model"></select>
       </div>
       <div class="field settings-email-section" hidden>
         <h2>Allowed sign-in emails</h2>
@@ -616,15 +627,13 @@
         </div>
         <div class="status" id="settings-email-status" role="status" aria-live="polite"></div>
       </div>
-      <div class="actions">
+      <div class="actions settings-actions">
         <button class="primary" id="settings-save" type="button" disabled>Save settings</button>
+        <div class="settings-reset-section" hidden>
+          <button class="danger" id="settings-reset-open" type="button">Reset application settings</button>
+        </div>
       </div>
       <div class="status" id="settings-status" role="status" aria-live="polite"></div>
-      <div class="field settings-reset-section" hidden>
-        <h2>Reset application settings</h2>
-        <p class="hint">Clear the Gemini API key and allowed email addresses, then return to first-time setup.</p>
-        <button class="danger" id="settings-reset-open" type="button">Reset application settings</button>
-      </div>
     </section>
   </div>
 
@@ -1407,12 +1416,10 @@
       const list = document.querySelector("#resume-list");
       list.replaceChildren();
       const hasResumes = resume.resumes.length > 0;
-      const personalResumes = resume.resumes.filter((savedResume) => !savedResume.shared);
       document.querySelector("#setup-clear-resumes").hidden = resume.resumes.length === 0;
       document.querySelector("#setup-clear-resumes").disabled = !hasResumes;
       document.querySelector("#clear-resumes").hidden = !hasResumes;
       document.querySelector("#clear-resumes").disabled = !hasResumes;
-      document.querySelector("#replace-resume-button").hidden = personalResumes.length > 0;
       resumeAvailable = resume.configured;
       if (resume.configured) {
         document.querySelector("#resume-form").hidden = true;
@@ -2268,6 +2275,7 @@
       currentKey.type = "password";
       document.querySelector("#settings-key-visibility").textContent = "Show";
       document.querySelector("#settings-key-visibility").setAttribute("aria-pressed", "false");
+      document.querySelector("#settings-key-visibility").classList.remove("is-visible");
       document.querySelector("#settings-status").textContent = "Loading saved settings...";
       showLoadingOverlay("settings-loading-overlay");
       try {
@@ -2415,6 +2423,7 @@
       input.type = visible ? "text" : "password";
       event.currentTarget.textContent = visible ? "Hide" : "Show";
       event.currentTarget.setAttribute("aria-pressed", String(visible));
+      event.currentTarget.classList.toggle("is-visible", visible);
     });
     document.querySelector("#settings-load-models").addEventListener("click", async (event) => {
       await loadModels(
@@ -3012,15 +3021,17 @@
       appliedJobsPageSize = Number(appliedJobsPageSizeSelect.value);
       loadAppliedJobsFromFirstPage();
     });
+    function goToAppliedJobsPage(page) {
+      if (page < 1 || page > appliedJobsPageCount || page === appliedJobsCurrentPage) return;
+      appliedJobsCurrentPage = page;
+      loadAppliedJobs({ scrollToPagination: true });
+    }
+
     appliedJobsPreviousPage.addEventListener("click", () => {
-      if (appliedJobsCurrentPage > 1) {
-        appliedJobsCurrentPage -= 1;
-        loadAppliedJobs();
-      }
+      goToAppliedJobsPage(appliedJobsCurrentPage - 1);
     });
     appliedJobsNextPage.addEventListener("click", () => {
-      appliedJobsCurrentPage += 1;
-      loadAppliedJobs({ scrollToPagination: true });
+      goToAppliedJobsPage(appliedJobsCurrentPage + 1);
     });
 
     function loadAppliedJobsFromFirstPage() {
@@ -3041,6 +3052,14 @@
         if (appliedJobsDateRangeTo.value) params.set("dateTo", appliedJobsDateRangeTo.value);
       }
       return params;
+    }
+
+    function formatAppliedJobDate(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      const day = String(date.getDate()).padStart(2, "0");
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      return `${day}.${month}`;
     }
 
     async function loadAppliedJobs({ scrollToPagination = false } = {}) {
@@ -3136,8 +3155,7 @@
         const tbody = document.createElement("tbody");
         page.items.forEach((job) => {
           const tr = document.createElement("tr");
-          const date = new Date(job.appliedDate);
-          const dateStr = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+          const dateStr = formatAppliedJobDate(job.appliedDate);
           const tdTitle = document.createElement("td");
           tdTitle.className = "col-title";
           tdTitle.tabIndex = 0;

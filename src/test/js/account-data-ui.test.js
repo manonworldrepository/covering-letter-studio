@@ -99,4 +99,20 @@ test("top menu uses compact labels and an accessible icon-only settings button",
   assert.match(settingsButton, /aria-label="Settings"/);
   assert.match(settingsButton, /<svg[\s\S]*?aria-hidden="true"/);
   assert.doesNotMatch(settingsButton, /Settings\s*<\/button>/);
+  assert.match(html, /\.header-inner \.nav-menu \{[^}]*flex: 1 1 auto;[^}]*justify-content: center;/);
+  assert.match(html, /\.header-inner \.user-info \{[^}]*margin-left: 0;/);
+});
+
+test("settings controls align right and show the API-key toggle active state", () => {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
+  const resetSection = html.match(/<div class="settings-reset-section" hidden>([\s\S]*?)<\/div>/)?.[1];
+
+  assert.match(html, /class="settings-key-controls"[\s\S]*?id="settings-key-visibility"/);
+  assert.match(html, /class="settings-model-controls"[\s\S]*?id="settings-load-models"[\s\S]*?id="settings-model"/);
+  assert.match(html, /class="actions settings-actions"[\s\S]*?id="settings-save"[\s\S]*?class="settings-reset-section" hidden[\s\S]*?id="settings-reset-open"/);
+  assert.match(html, /#settings-key-visibility\.is-visible[^\n]*background:\s*#dcfce7/);
+  assert.match(html, /classList\.toggle\("is-visible", visible\)/);
+  assert.ok(resetSection, "expected the admin-only reset action");
+  assert.doesNotMatch(resetSection, /<h2|class="hint"/);
 });

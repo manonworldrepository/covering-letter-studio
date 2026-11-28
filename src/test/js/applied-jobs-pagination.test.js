@@ -1,6 +1,16 @@
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const { test } = require("node:test");
 const { getPage } = require("../../main/resources/static/applied-jobs-pagination.js");
+
+function getInlineApplicationScript() {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
+  return [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+    .map((match) => match[1])
+    .find((script) => script.trim().length > 0);
+}
 
 test("returns the selected page and correct boundaries", () => {
   const jobs = Array.from({ length: 23 }, (_, index) => `job-${index + 1}`);
@@ -36,4 +46,41 @@ test("handles empty lists and invalid page sizes", () => {
     lastItem: 0
   });
   assert.equal(getPage(Array.from({ length: 11 }), 1, 0).pageCount, 2);
+});
+
+test("formats applied-job grid dates as zero-padded day and month without a year", () => {
+  const script = getInlineApplicationScript();
+  const formatterSource = script.match(/function formatAppliedJobDate\(value\) \{[\s\S]*?\n    \}/)?.[0];
+
+  assert.ok(formatterSource, "expected the applied-job date formatter");
+  const formatAppliedJobDate = new Function(`return (${formatterSource});`)();
+
+  assert.equal(formatAppliedJobDate("2026-02-03T09:15:00"), "03.02");
+  assert.equal(formatAppliedJobDate("2026-11-18T09:15:00"), "18.11");
+});
+
+test("both applied-job pagination directions request scrolling to the pagination controls", () => {
+  const script = getInlineApplicationScript();
+  const navigationSource = script.match(/function goToAppliedJobsPage\(page\) \{[\s\S]*?\n    \}/)?.[0];
+
+  assert.ok(navigationSource, "expected shared applied-job page navigation");
+  const navigate = (currentPage, page, pageCount) => {
+    const calls = [];
+    const runNavigation = new Function(
+      "currentPage",
+      "page",
+      "pageCount",
+      "loadAppliedJobs",
+      `let appliedJobsCurrentPage = currentPage;\nconst appliedJobsPageCount = pageCount;\n${navigationSource}\ngoToAppliedJobsPage(page);\nreturn appliedJobsCurrentPage;`
+    );
+    const updatedPage = runNavigation(currentPage, page, pageCount, (options) => calls.push(options));
+    return { currentPage: updatedPage, calls };
+  };
+
+  assert.match(script, /appliedJobsPreviousPage\.addEventListener\("click", \(\) => \{\s*goToAppliedJobsPage\(appliedJobsCurrentPage - 1\);/);
+  assert.match(script, /appliedJobsNextPage\.addEventListener\("click", \(\) => \{\s*goToAppliedJobsPage\(appliedJobsCurrentPage \+ 1\);/);
+  assert.deepEqual(navigate(3, 2, 3), { currentPage: 2, calls: [{ scrollToPagination: true }] });
+  assert.deepEqual(navigate(1, 2, 3), { currentPage: 2, calls: [{ scrollToPagination: true }] });
+  assert.deepEqual(navigate(1, 0, 3), { currentPage: 1, calls: [] });
+  assert.deepEqual(navigate(3, 4, 3), { currentPage: 3, calls: [] });
 });
