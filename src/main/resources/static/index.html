@@ -2867,13 +2867,13 @@
               empty.textContent = `No ${label.toLowerCase()} saved.`;
               fileList.appendChild(empty);
             }
-            documents.forEach((document) => {
+            documents.forEach((savedDocument) => {
               const button = document.createElement("button");
               button.className = "secondary";
               button.type = "button";
-              button.textContent = document.filename;
+              button.textContent = savedDocument.filename;
               button.addEventListener("click", () => {
-                const url = `/api/admin/${endpoint}/${encodeURIComponent(document.id)}/view?email=${encodeURIComponent(account.email)}`;
+                const url = `/api/admin/${endpoint}/${encodeURIComponent(savedDocument.id)}/view?email=${encodeURIComponent(account.email)}`;
                 openStoredDocumentViewer(url);
               });
               fileList.appendChild(button);
