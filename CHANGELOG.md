@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.25] - 2026-11-28
+
+### Changed
+- Refined the Settings navigation label and Gemini model controls, and updated applied-jobs dates and pagination scrolling
+
 ## [v3.3.24] - 2026-11-28
 
 ### Fixed
