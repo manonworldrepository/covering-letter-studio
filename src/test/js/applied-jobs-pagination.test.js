@@ -153,39 +153,45 @@ test("Delete All is available for owned and shared jobs, including in the admin 
   assert.deepEqual(getRemovableJobs(jobs, "admin@example.com"), [
     { id: "shared", ownerEmail: "Shared legacy data", shared: true }
   ]);
-  assert.match(script, /actionsHeaderDiv\.appendChild\(clearAllBtn\);/);
+  assert.match(script, /actionsHeaderControls\.appendChild\(clearAllBtn\);/);
   assert.match(script, /params\.append\("ids", id\)/);
   assert.match(script, /clearAllBtn\.textContent = "Delete All";/);
 });
 
-test("applied-jobs exports distinguish filtered results from the unfiltered list for admins and users", () => {
+test("applied-jobs has one all-or-filtered export and a current-page export for admins and users", () => {
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
   const html = readFileSync(htmlPath, "utf8");
   const script = getInlineApplicationScript();
-  const urlBuilderSource = script.match(/function buildAppliedJobsPdfUrl\(includeFilters\) \{[\s\S]*?\n    \}/)?.[0];
+  const urlBuilderSource = script.match(/function buildAppliedJobsPdfUrl\(currentPageOnly\) \{[\s\S]*?\n    \}/)?.[0];
 
-  assert.match(html, /id="applied-jobs-export-filtered"[^>]*>Export filtered results as PDF<\/button>/);
-  assert.match(html, /id="applied-jobs-export-all"[^>]*>Export all jobs as PDF<\/button>/);
-  assert.doesNotMatch(script, /#applied-jobs-export-(?:all|filtered)["']\)\.hidden\s*=\s*currentUserIsAdmin/);
+  assert.doesNotMatch(html, /id="applied-jobs-export-(?:all|filtered)"/);
+  assert.match(script, /appliedJobsExportAllButton\.textContent = filtered \? "Export filtered PDF" : "Export all PDF";/);
+  assert.match(script, /actionsHeaderControls\.appendChild\(exportPageBtn\);/);
+  assert.match(script, /actionsHeaderControls\.appendChild\(exportAllBtn\);/);
+  assert.match(script, /a\.download = currentPageOnly[\s\S]*applied-jobs-page\.pdf[\s\S]*applied-jobs-filtered\.pdf[\s\S]*applied-jobs-all\.pdf/);
   assert.ok(urlBuilderSource, "expected a shared applied-jobs PDF URL builder");
 
-  const getUrl = (isAdmin, includeFilters) => {
-    const buildAppliedJobsQueryParams = () => new URLSearchParams({ search: "Acme", dateFrom: "2026-01-01" });
-    const appliedJobsSort = { value: "company" };
-    const appliedJobsSortAsc = true;
+  const getUrl = (isAdmin, currentPageOnly, filtered = true) => {
+    const appliedJobsActiveQueryParams = new URLSearchParams(filtered
+      ? { search: "Acme", dateFrom: "2026-01-01", sortBy: "company", sortOrder: "asc" }
+      : { sortBy: "company", sortOrder: "asc" });
+    const appliedJobsCurrentPage = 3;
+    const appliedJobsPageSize = 25;
     return new Function(
       "URLSearchParams",
       "currentUserIsAdmin",
-      "buildAppliedJobsQueryParams",
-      "appliedJobsSort",
-      "appliedJobsSortAsc",
-      "includeFilters",
-      `${urlBuilderSource}\nreturn buildAppliedJobsPdfUrl(includeFilters);`
-    )(URLSearchParams, isAdmin, buildAppliedJobsQueryParams, appliedJobsSort, appliedJobsSortAsc, includeFilters);
+      "appliedJobsActiveQueryParams",
+      "appliedJobsCurrentPage",
+      "appliedJobsPageSize",
+      "currentPageOnly",
+      `${urlBuilderSource}\nreturn buildAppliedJobsPdfUrl(currentPageOnly);`
+    )(URLSearchParams, isAdmin, appliedJobsActiveQueryParams, appliedJobsCurrentPage, appliedJobsPageSize, currentPageOnly);
   };
 
-  assert.equal(getUrl(false, true), "/api/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc");
-  assert.equal(getUrl(false, false), "/api/applied-jobs/pdf?sortBy=company&sortOrder=asc");
-  assert.equal(getUrl(true, true), "/api/admin/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc");
-  assert.equal(getUrl(true, false), "/api/admin/applied-jobs/pdf?sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(false, false), "/api/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(false, true), "/api/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc&page=3&pageSize=25");
+  assert.equal(getUrl(true, false), "/api/admin/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(true, true), "/api/admin/applied-jobs/pdf?search=Acme&dateFrom=2026-01-01&sortBy=company&sortOrder=asc&page=3&pageSize=25");
+  assert.equal(getUrl(false, false, false), "/api/applied-jobs/pdf?sortBy=company&sortOrder=asc");
+  assert.equal(getUrl(true, false, false), "/api/admin/applied-jobs/pdf?sortBy=company&sortOrder=asc");
 });

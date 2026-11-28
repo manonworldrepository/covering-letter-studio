@@ -101,6 +101,28 @@ class AdminDataControllerTests {
 	}
 
 	@Test
+	fun `admin PDF exports only the selected page of cross-account applications`() {
+		(1..12).forEach { index ->
+			val suffix = "%02d".format(index)
+			val owner = if (index % 2 == 0) otherUser.name else admin.name
+			jobs.add("Company $suffix", "Role $suffix", "Description", owner)
+		}
+
+		val pdf = controller.downloadAppliedJobsPdf(
+			"", "company", "asc", null, null, MockServerHttpResponse(), admin, 2, 10
+		)
+		val text = Loader.loadPDF(pdf).use { PDFTextStripper().getText(it) }
+
+		assertTrue(text.contains("Applied Jobs (2)"))
+		assertTrue(text.contains("Company 11"))
+		assertTrue(text.contains("Company 12"))
+		assertFalse(text.contains("Company 01"))
+		assertFalse(text.contains("Company 10"))
+		assertTrue(text.contains(admin.name))
+		assertTrue(text.contains(otherUser.name))
+	}
+
+	@Test
 	fun `regular user cannot download the cross-account applied jobs PDF`() {
 		val denied = assertThrows(ResponseStatusException::class.java) {
 			controller.downloadAppliedJobsPdf("", "date", "desc", null, null, MockServerHttpResponse(), otherUser)

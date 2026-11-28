@@ -3,6 +3,7 @@ package com.mosta.coveringletter.api.controller
 import com.mosta.coveringletter.appliedjobs.AddAppliedJobRequest
 import com.mosta.coveringletter.appliedjobs.AppliedJobStatus
 import com.mosta.coveringletter.appliedjobs.AppliedJobStore
+import com.mosta.coveringletter.appliedjobs.AppliedJobsPdfPageSelection
 import com.mosta.coveringletter.appliedjobs.DuplicateAppliedJobException
 import com.mosta.coveringletter.pdf.AppliedJobsPdfGenerator
 import jakarta.validation.Valid
@@ -100,9 +101,12 @@ class AppliedJobsController(
         @RequestParam(value = "dateFrom", required = false) dateFrom: LocalDate?,
         @RequestParam(value = "dateTo", required = false) dateTo: LocalDate?,
         response: ServerHttpResponse,
-        principal: Principal
+        principal: Principal,
+        @RequestParam(value = "page", required = false) page: Int? = null,
+        @RequestParam(value = "pageSize", required = false) pageSize: Int? = null
     ): ByteArray {
-        val jobs = store.list(search, sortBy, sortOrder, dateFrom, dateTo, principal.name)
+        val matchingJobs = store.list(search, sortBy, sortOrder, dateFrom, dateTo, principal.name)
+        val jobs = AppliedJobsPdfPageSelection.select(matchingJobs, page, pageSize)
         if (jobs.isEmpty()) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "No jobs to export")
         }

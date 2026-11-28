@@ -5,6 +5,7 @@ import com.mosta.coveringletter.appliedjobs.AppliedJobStatus
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -163,8 +164,10 @@ class AppliedJobsPdfGeneratorTests {
 
         Loader.loadPDF(pdf).use { document ->
             val text = PDFTextStripper().getText(document)
-            assertTrue(text.contains("A".repeat(15) + "..."), "Long company name should be truncated with ellipsis")
-            assertTrue(text.contains("B".repeat(25) + "..."), "Long job title should be truncated with ellipsis")
+            assertTrue(text.contains("A".repeat(22) + "..."), "Company name should be limited to 25 characters including ellipsis")
+            assertTrue(text.contains("B".repeat(22) + "..."), "Job title should be limited to 25 characters including ellipsis")
+            assertFalse(text.contains("A".repeat(23)), "Truncated company name should not exceed 25 characters")
+            assertFalse(text.contains("B".repeat(23)), "Truncated job title should not exceed 25 characters")
         }
     }
 

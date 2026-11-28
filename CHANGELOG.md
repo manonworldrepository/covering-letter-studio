@@ -2,6 +2,18 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.29] - 2026-11-28
+
+### Added
+- Added a current-page applied-jobs PDF export beside Delete All, applying the selected page size and active filters
+
+### Changed
+- Aligned the supporting-document Selected badge beside the Preview action
+
+### Fixed
+- Applied-jobs PDF exports now use a single all-or-filtered action and limit job titles and company names to 25 characters including the ellipsis
+- Removed OCR question marks and dangling “CERTIFICATE OF” fragments from tailored-resume certification entries
+
 ## [v3.3.28] - 2026-11-28
 
 ### Fixed

@@ -13,6 +13,7 @@ internal object ResumeCertificationPreserver {
 		RegexOption.IGNORE_CASE
 	)
 	private val ocrPrefix = Regex("^[?¿]\\s*")
+	private val trailingCertificateArtifact = Regex("""\s*[-–—]?\s*CERTIFICATE OF\s*$""", RegexOption.IGNORE_CASE)
 	private val certificationHeadings = setOf(
 		"certification", "certifications", "certificate", "certificates", "license", "licenses",
 		"licence", "licences", "professional credentials"
@@ -94,7 +95,10 @@ internal object ResumeCertificationPreserver {
 	private fun cleanCertificateLine(line: String): String? {
 		val trimmed = line.trim()
 		val prefix = bulletPrefix.find(trimmed)?.value.orEmpty()
-		val credential = trimmed.removePrefix(prefix).replace(ocrPrefix, "").trim()
+		val credential = trimmed.removePrefix(prefix)
+			.replace(ocrPrefix, "")
+			.replace(trailingCertificateArtifact, "")
+			.trim()
 		if (credential.isBlank() || isCertificateArtifact(credential)) return null
 		return prefix + credential
 	}

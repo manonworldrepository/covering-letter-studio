@@ -174,7 +174,7 @@ class AppliedJobsPdfGenerator {
 
                     val s = stream!!
                     val titleText = toSupportedText(font, truncate(job.jobTitle, 25))
-                    val companyText = toSupportedText(font, truncate(job.company, 15))
+                    val companyText = toSupportedText(font, truncate(job.company, 25))
                     val ownerText = toSupportedText(font, truncate(job.ownerEmail ?: "Shared legacy data", 20))
                     val statusText = toSupportedText(font, job.status.name.lowercase().replaceFirstChar { it.uppercase() })
                     val dateText = toSupportedText(font, job.appliedDate.format(dateFormat))
@@ -267,7 +267,7 @@ class AppliedJobsPdfGenerator {
     }
 
     private fun truncate(text: String, maxLength: Int): String =
-        if (text.length > maxLength) text.slice(0 until maxLength) + "..." else text
+        if (text.length > maxLength) text.take((maxLength - 3).coerceAtLeast(0)) + "..." else text
 
     private fun toSupportedText(font: PDFont, text: String): String {
         var candidate = text

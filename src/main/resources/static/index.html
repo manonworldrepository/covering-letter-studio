@@ -213,7 +213,11 @@
     .applied-jobs-table .col-actions .btn-toggle-status.mark-progressing { color: #166534; border-color: #16a34a; background: #dcfce7; }
     .applied-jobs-table .col-actions .btn-toggle-status.mark-progressing:hover { background: #bbf7d0; }
     .applied-jobs-table tfoot td { padding-top: 12px; font-size: 12px; color: #59667e; }
-    .applied-jobs-table .actions-header { display: flex; justify-content: space-between; align-items: center; }
+    .applied-jobs-table .actions-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .applied-jobs-table .actions-header-controls { display: flex; align-items: center; gap: 4px; }
+    .applied-jobs-table .actions-header-controls button { width: auto; max-width: none; flex: 0 0 auto; font-size: 12px; padding: 4px 8px; }
+    .applied-jobs-table .btn-export-list { color: #1a56db; border-color: #3158d5; background: #e8efff; }
+    .applied-jobs-table .btn-export-list:hover { background: #d0dcff; }
     .applied-jobs-table .btn-clear-all { width: auto; max-width: none; flex: 0 0 auto; font-size: 12px; padding: 4px 8px; background: #ad2938; color: #fff; border: 1px solid #8f1f2c; border-radius: 6px; cursor: pointer; font-weight: 600; }
     .applied-jobs-table .btn-clear-all:hover { background: #8f1f2c; }
     .admin-workspace-grid { display: grid; gap: 16px; }
@@ -511,10 +515,6 @@
       </div>
       <section class="card" aria-labelledby="applied-jobs-heading">
         <h2 id="applied-jobs-heading" class="section-heading-strip">Your applications</h2>
-        <div class="actions" style="margin-bottom:12px">
-          <button class="primary" id="applied-jobs-export-filtered" type="button">Export filtered results as PDF</button>
-          <button class="secondary" id="applied-jobs-export-all" type="button">Export all jobs as PDF</button>
-        </div>
         <div class="applied-jobs-search-row">
           <div class="field">
             <label for="applied-jobs-search">Search</label>
@@ -1641,14 +1641,12 @@
           sharedBadge.textContent = "Shared legacy";
           item.appendChild(sharedBadge);
         }
-        if (supportingDocument.selected) {
-          const badge = document.createElement("span");
-          badge.className = "selected-badge";
-          badge.textContent = "Selected";
-          item.append(label, badge);
-        } else {
-          item.append(label);
+        const selectedBadge = supportingDocument.selected ? document.createElement("span") : null;
+        if (selectedBadge) {
+          selectedBadge.className = "selected-badge";
+          selectedBadge.textContent = "Selected";
         }
+        item.append(label);
         const view = createViewDocumentButton(supportingDocument.filename, () => {
           openStoredDocumentViewer(`/api/supporting-documents/${encodeURIComponent(supportingDocument.id)}/view`);
         });
@@ -1674,7 +1672,9 @@
             remove.disabled = false;
           }
         });
-        item.appendChild(wrapDocumentActions(view, remove));
+        const actions = wrapDocumentActions(view, remove);
+        if (selectedBadge) actions.prepend(selectedBadge);
+        item.appendChild(actions);
         list.append(item);
       });
       if (documents.length === 0) {
@@ -2833,6 +2833,8 @@
     let appliedJobsPageSize = Number(appliedJobsPageSizeSelect.value);
     let appliedJobsPageCount = 0;
     let appliedJobsLoadSequence = 0;
+    let appliedJobsExportAllButton = null;
+    let appliedJobsActiveQueryParams = new URLSearchParams();
     let pendingAdminDocumentDelete = null;
     const confirmClearAllModal = document.querySelector("#confirm-clear-all-modal");
     const confirmClearAllYes = document.querySelector("#confirm-clear-all-yes");
@@ -3070,10 +3072,27 @@
       return params;
     }
 
-    function buildAppliedJobsPdfUrl(includeFilters) {
-      const params = includeFilters ? buildAppliedJobsQueryParams() : new URLSearchParams();
-      params.set("sortBy", appliedJobsSort.value);
-      params.set("sortOrder", appliedJobsSortAsc ? "asc" : "desc");
+    function hasAppliedJobsFilters() {
+      return appliedJobsActiveQueryParams.has("search") ||
+        appliedJobsActiveQueryParams.has("dateFrom") ||
+        appliedJobsActiveQueryParams.has("dateTo");
+    }
+
+    function updateAppliedJobsExportLabel() {
+      if (!appliedJobsExportAllButton) return;
+      const filtered = hasAppliedJobsFilters();
+      appliedJobsExportAllButton.textContent = filtered ? "Export filtered PDF" : "Export all PDF";
+      appliedJobsExportAllButton.title = filtered
+        ? "Export all jobs matching the filters currently shown"
+        : "Export all applied jobs";
+    }
+
+    function buildAppliedJobsPdfUrl(currentPageOnly) {
+      const params = new URLSearchParams(appliedJobsActiveQueryParams);
+      if (currentPageOnly) {
+        params.set("page", String(appliedJobsCurrentPage));
+        params.set("pageSize", String(appliedJobsPageSize));
+      }
       const endpoint = currentUserIsAdmin ? "/api/admin/applied-jobs/pdf" : "/api/applied-jobs/pdf";
       return `${endpoint}?${params.toString()}`;
     }
@@ -3116,6 +3135,8 @@
         const jobsEndpoint = currentUserIsAdmin ? "/api/admin/applied-jobs" : "/api/applied-jobs";
         const jobs = await requestJson(`${jobsEndpoint}?${params.toString()}`);
         if (loadSequence !== appliedJobsLoadSequence) return;
+        appliedJobsActiveQueryParams = new URLSearchParams(params);
+        updateAppliedJobsExportLabel();
         appliedJobsTableWrap.replaceChildren();
         if (jobs.length === 0) {
           appliedJobsPageCount = 0;
@@ -3150,6 +3171,20 @@
         const actionsLabel = document.createElement("span");
         actionsLabel.textContent = "Actions";
         actionsHeaderDiv.appendChild(actionsLabel);
+        const actionsHeaderControls = document.createElement("div");
+        actionsHeaderControls.className = "actions-header-controls";
+        const exportPageBtn = document.createElement("button");
+        exportPageBtn.className = "secondary btn-export-list";
+        exportPageBtn.type = "button";
+        exportPageBtn.textContent = "Export page PDF";
+        exportPageBtn.setAttribute("aria-label", `Export current page (${appliedJobsPageSize} jobs) as PDF`);
+        exportPageBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportPageBtn, true));
+        const exportAllBtn = document.createElement("button");
+        exportAllBtn.className = "secondary btn-export-list";
+        exportAllBtn.type = "button";
+        appliedJobsExportAllButton = exportAllBtn;
+        updateAppliedJobsExportLabel();
+        exportAllBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportAllBtn, false));
         const clearAllBtn = document.createElement("button");
         clearAllBtn.className = "btn-clear-all";
         clearAllBtn.type = "button";
@@ -3175,7 +3210,10 @@
           confirmClearAllModal.hidden = false;
         });
         clearAllBtn.hidden = removableJobs.length === 0;
-        actionsHeaderDiv.appendChild(clearAllBtn);
+        actionsHeaderControls.appendChild(exportPageBtn);
+        actionsHeaderControls.appendChild(exportAllBtn);
+        actionsHeaderControls.appendChild(clearAllBtn);
+        actionsHeaderDiv.appendChild(actionsHeaderControls);
         actionsTh.appendChild(actionsHeaderDiv);
         headerRow.appendChild(actionsTh);
         thead.appendChild(headerRow);
@@ -3413,18 +3451,20 @@
       }
     }
 
-    async function downloadAppliedJobsPdf(button, includeFilters) {
+    async function downloadAppliedJobsPdf(button, currentPageOnly) {
       const originalText = button.textContent;
       button.textContent = "Loading...";
       button.disabled = true;
       try {
-        const response = await fetch(buildAppliedJobsPdfUrl(includeFilters), { credentials: "same-origin" });
+        const response = await fetch(buildAppliedJobsPdfUrl(currentPageOnly), { credentials: "same-origin" });
         if (!response.ok) throw new Error(await response.text() || "Failed to export PDF");
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = includeFilters ? "applied-jobs-filtered.pdf" : "applied-jobs-all.pdf";
+        a.download = currentPageOnly
+          ? "applied-jobs-page.pdf"
+          : hasAppliedJobsFilters() ? "applied-jobs-filtered.pdf" : "applied-jobs-all.pdf";
         document.body.appendChild(a);
         a.click();
         window.URL.revokeObjectURL(url);
@@ -3434,11 +3474,6 @@
         showButtonMessage(button, error.message || "Failed to export PDF", 3000, originalText);
       }
     }
-
-    const exportFilteredBtn = document.querySelector("#applied-jobs-export-filtered");
-    const exportAllBtn = document.querySelector("#applied-jobs-export-all");
-    exportFilteredBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportFilteredBtn, true));
-    exportAllBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportAllBtn, false));
 
     async function addAppliedJob(button, originalText, company, jobTitle, jobDescription, missingMessage) {
       if (!company || !jobTitle) {

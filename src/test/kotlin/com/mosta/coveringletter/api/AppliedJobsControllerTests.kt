@@ -5,6 +5,8 @@ import com.mosta.coveringletter.appliedjobs.AddAppliedJobRequest
 import com.mosta.coveringletter.appliedjobs.AppliedJobStatus
 import com.mosta.coveringletter.appliedjobs.AppliedJobStore
 import com.mosta.coveringletter.pdf.AppliedJobsPdfGenerator
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.text.PDFTextStripper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -81,6 +83,38 @@ class AppliedJobsControllerTests {
 
         assertEquals(1, jobs.size)
         assertEquals("Acme Corp", jobs.single().company)
+    }
+
+    @Test
+    fun `list PDF exports only the selected page`() {
+        (1..12).forEach { index ->
+            val suffix = "%02d".format(index)
+            controller.add(AddAppliedJobRequest("Company $suffix", "Role $suffix", "Description"))
+        }
+
+        val pdf = controller.downloadJobListPdf(
+            "", "company", "asc", null, null, MockServerHttpResponse(), page = 2, pageSize = 10
+        )
+        val text = Loader.loadPDF(pdf).use { PDFTextStripper().getText(it) }
+
+        assertTrue(text.contains("Applied Jobs (2)"))
+        assertTrue(text.contains("Company 11"))
+        assertTrue(text.contains("Company 12"))
+        assertFalse(text.contains("Company 01"))
+        assertFalse(text.contains("Company 10"))
+    }
+
+    @Test
+    fun `list PDF rejects unsupported page sizes`() {
+        controller.add(AddAppliedJobRequest("Acme Corp", "Engineer", ""))
+
+        val exception = assertThrows(ResponseStatusException::class.java) {
+            controller.downloadJobListPdf(
+                "", "date", "desc", null, null, MockServerHttpResponse(), page = 1, pageSize = 15
+            )
+        }
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.statusCode)
     }
 
     @Test
@@ -331,6 +365,8 @@ class AppliedJobsControllerTests {
 		sortOrder: String,
 		dateFrom: LocalDate?,
 		dateTo: LocalDate?,
-		response: ServerHttpResponse
-	) = downloadJobListPdf(search, sortBy, sortOrder, dateFrom, dateTo, response, principal)
+		response: ServerHttpResponse,
+		page: Int? = null,
+		pageSize: Int? = null
+	) = downloadJobListPdf(search, sortBy, sortOrder, dateFrom, dateTo, response, principal, page, pageSize)
 }
