@@ -16,6 +16,11 @@ All notable changes to the Cover Letter Studio app are documented in this file.
 - Gemini API keys and models are stored per account; any user can delete a shared legacy record globally, while private records remain owner-only
 - Added a confirmed administrator-only settings reset that clears the personal Gemini API key and global allowed-account list, preserves the selected model and Google OAuth credentials, signs out, and returns to first-run setup
 
+## [v3.3.21] - 2026-11-28
+
+### Changed
+- Allowed-account setup and Settings now use per-email Admin toggles and support multiple administrators, with legacy single-admin configuration migrated automatically
+
 ## [v3.3.17] - 2026-11-27
 
 ### Fixed

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository is a multi-account Spring Boot/Kotlin app for drafting tailored cover letters and resumes with Google Gemini. Local development binds to `127.0.0.1`; Cloud Run serves authenticated Google Sign-In accounts from the `ALLOWED_EMAILS` allowlist. Each account owns its resumes, supporting documents, applied jobs, Gemini settings, and activity logs. One configured email is the administrator and can view every account's data.
+This repository is a multi-account Spring Boot/Kotlin app for drafting tailored cover letters and resumes with Google Gemini. Local development binds to `127.0.0.1`; Cloud Run serves authenticated Google Sign-In accounts from the `ALLOWED_EMAILS` allowlist. Each account owns its resumes, supporting documents, applied jobs, Gemini settings, and activity logs. One or more configured administrators can view every account's data.
 
 ## Project snapshot
 
@@ -14,7 +14,7 @@ This repository is a multi-account Spring Boot/Kotlin app for drafting tailored 
 - User action logging: `src/main/kotlin/com/mosta/coveringletter/activity`
 - Persistence for resumes/documents/settings: `resume`, `supportingdocument`, `settings`, `documents`
 - Local data directory: `.data` (Git-ignored); root-level `resumes`, `supporting-documents`, and `applied-jobs` are the shared legacy workspace, while `accounts/<encoded-email>/` holds private account data
-- Root `.env` (Git-ignored): Google OAuth credentials and initial `ALLOWED_EMAILS`; `.data/.account-access` stores the persistent allowlist and administrator assignment
+- Root `.env` (Git-ignored): Google OAuth credentials and initial `ALLOWED_EMAILS` / optional `ADMIN_EMAILS`; `.data/.account-access` stores the persistent allowlist and administrator assignments
 - Gemini API keys and models are stored per account in `.data/accounts/<encoded-email>/.env`; do not configure a shared Gemini API key for application accounts
 - AI integration: per-account Google Gemini via Spring AI and `WebClient`
 - Authenticated MCP server: `http://127.0.0.1:8080/mcp` exposes `generate_cover_letter` using the active account's data
@@ -78,13 +78,13 @@ The app can be deployed to Google Cloud Run on the free tier. See `CLOUD_DEPLOYM
 
 ## Runtime configuration and secrets
 
-- The root `.env` file or environment variables provide Google OAuth credentials and optionally the initial `ALLOWED_EMAILS` / `ADMIN_EMAIL` values.
-- `AllowedEmailsService` persists account access and the administrator in `.data/.account-access`; the first configured address is the default administrator.
+- The root `.env` file or environment variables provide Google OAuth credentials and optionally the initial `ALLOWED_EMAILS` / `ADMIN_EMAILS` values; the legacy single-address `ADMIN_EMAIL` remains supported.
+- `AllowedEmailsService` persists account access and administrator assignments in `.data/.account-access`; the first configured address is the default administrator.
 - `AppSettingsService` reads and writes Gemini settings only in the authenticated account's `.data/accounts/<encoded-email>/.env` file.
 - The default model is `gemini-3.1-flash-lite` when available.
 - The app binds to `127.0.0.1` by default. The `cloud` profile overrides this to `0.0.0.0` for containerized deployment.
 - Keep `.env` private; it is excluded from Git.
-- Allowed addresses can be changed only by the administrator in Settings. Empty allowlists cannot be saved; the administrator-only reset returns the app to first-run account setup.
+- Allowed addresses and administrator assignments can be changed only by administrators in Settings. Empty allowlists or admin lists cannot be saved; the administrator-only reset returns the app to first-run account setup.
 - Access and refresh tokens are checked against the current allowlist so removed accounts cannot continue using existing tokens.
 
 ## Architecture and service boundaries

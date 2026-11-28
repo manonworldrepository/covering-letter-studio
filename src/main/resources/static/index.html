@@ -72,9 +72,13 @@
     .settings-reset-section { border-top: 1px solid #e6e8ed; padding-top: 18px; }
     .settings-email-list { display: grid; gap: 8px; }
     .settings-email-row { display: flex; align-items: center; gap: 8px; }
-    .settings-email-row input[type="radio"] { width: auto; flex: 0 0 auto; margin: 0; }
     .settings-email-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #d5dae4; border-radius: 9px; font: inherit; }
     .settings-email-row button { width: auto; max-width: none; flex: 0 0 auto; padding: 8px 12px; }
+    .settings-email-row .admin-role-toggle { min-width: 92px; border: 1px solid; font-size: 12px; font-weight: 700; }
+    .settings-email-row .admin-role-toggle.is-admin { color: #166534; border-color: #16a34a; background: #dcfce7; }
+    .settings-email-row .admin-role-toggle.is-admin:hover { background: #bbf7d0; }
+    .settings-email-row .admin-role-toggle.not-admin { color: #991b1b; border-color: #dc2626; background: #fde8ec; }
+    .settings-email-row .admin-role-toggle.not-admin:hover { background: #fecdd3; }
     .settings-email-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .settings-email-actions button { width: auto; max-width: none; flex: 1 1 180px; }
     .document-viewer-modal { width: min(100%, 920px); height: min(90vh, 850px); max-height: 90vh; display: flex; flex-direction: column; }
@@ -605,7 +609,7 @@
       </div>
       <div class="field settings-email-section" hidden>
         <h2>Allowed sign-in emails</h2>
-        <p class="hint">Only accounts in this list can sign in. Select one allowed account as the administrator; changes are saved with the rest of your settings.</p>
+        <p class="hint">Only accounts in this list can sign in. Use the Admin toggle beside each address to grant or remove administrator access; changes are saved with the rest of your settings.</p>
         <div id="settings-email-list" class="settings-email-list" aria-label="Allowed sign-in email addresses"></div>
         <div class="settings-email-actions">
           <button class="secondary" id="settings-add-email" type="button" disabled>Add email</button>
@@ -1894,21 +1898,19 @@
       document.querySelectorAll(".modal-loading-overlay.active").forEach((el) => el.classList.remove("active"));
     }
 
-    function renderAllowedEmailFields(emails, adminEmail = "") {
+    function renderAllowedEmailFields(emails, adminEmails = [], legacyAdminEmail = "") {
       const list = document.querySelector("#settings-email-list");
       list.replaceChildren();
-      emails.forEach((email, index) => addAllowedEmailField(email, adminEmail ? email.toLowerCase() === adminEmail.toLowerCase() : index === 0));
+      const admins = new Set(Array.isArray(adminEmails) ? adminEmails.map((email) => email.toLowerCase()) : []);
+      if (admins.size === 0 && legacyAdminEmail) admins.add(legacyAdminEmail.toLowerCase());
+      if (admins.size === 0 && emails.length > 0) admins.add(emails[0].toLowerCase());
+      emails.forEach((email) => addAllowedEmailField(email, admins.has(email.toLowerCase())));
     }
 
     function addAllowedEmailField(value = "", isAdmin = false) {
       const list = document.querySelector("#settings-email-list");
       const row = document.createElement("div");
       row.className = "settings-email-row";
-      const admin = document.createElement("input");
-      admin.type = "radio";
-      admin.name = "settings-admin-email";
-      admin.checked = isAdmin || !list.querySelector('input[name="settings-admin-email"]:checked');
-      admin.setAttribute("aria-label", "Make this email the administrator");
       const input = document.createElement("input");
       input.type = "email";
       input.autocomplete = "email";
@@ -1921,25 +1923,40 @@
         status.classList.remove("error", "success");
         status.textContent = "";
       });
-      admin.addEventListener("change", () => {
+      const adminToggle = document.createElement("button");
+      adminToggle.type = "button";
+      adminToggle.className = "admin-role-toggle";
+      const updateAdminToggle = (enabled) => {
+        adminToggle.classList.toggle("is-admin", enabled);
+        adminToggle.classList.toggle("not-admin", !enabled);
+        adminToggle.setAttribute("aria-pressed", String(enabled));
+        adminToggle.textContent = enabled ? "Admin" : "Not admin";
+        adminToggle.setAttribute("aria-label", `${enabled ? "Remove" : "Make"} ${input.value || "this account"} ${enabled ? "administrator" : "an administrator"}`);
+      };
+      updateAdminToggle(isAdmin);
+      adminToggle.addEventListener("click", () => {
+        updateAdminToggle(adminToggle.getAttribute("aria-pressed") !== "true");
         const status = document.querySelector("#settings-email-status");
         status.classList.remove("error", "success");
         status.textContent = "";
       });
+      input.addEventListener("input", () => updateAdminToggle(adminToggle.getAttribute("aria-pressed") === "true"));
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "secondary";
       remove.textContent = "Remove";
       remove.setAttribute("aria-label", "Remove allowed email");
       remove.addEventListener("click", () => {
-        const wasAdmin = admin.checked;
         row.remove();
-        if (wasAdmin) list.querySelector('input[name="settings-admin-email"]')?.click();
+        if (!list.querySelector('.admin-role-toggle[aria-pressed="true"]')) {
+          const firstToggle = list.querySelector(".admin-role-toggle");
+          firstToggle?.click();
+        }
         const status = document.querySelector("#settings-email-status");
         status.classList.remove("error", "success");
         status.textContent = "";
       });
-      row.append(admin, input, remove);
+      row.append(input, adminToggle, remove);
       list.append(row);
       return input;
     }
@@ -1952,7 +1969,7 @@
       status.textContent = "Loading allowed email addresses...";
       try {
         const result = await requestJson("/api/settings/allowed-emails");
-        renderAllowedEmailFields(result.emails, result.adminEmail);
+        renderAllowedEmailFields(result.emails, result.adminEmails, result.adminEmail);
         status.textContent = "";
         addButton.disabled = false;
         return true;
@@ -1970,7 +1987,7 @@
     async function saveSettings(key, model, message, button, includeAllowedEmails = false) {
       const request = { apiKey: key, model };
       let emails = null;
-      let selectedAdminEmail = null;
+      let selectedAdminEmails = [];
       if (includeAllowedEmails) {
         const inputs = [...document.querySelectorAll('#settings-email-list input[type="email"]')];
         const emailStatus = document.querySelector("#settings-email-status");
@@ -1982,15 +1999,17 @@
           emailStatus.classList.add("error");
           return false;
         }
-        const selectedAdminRow = document.querySelector('#settings-email-list input[name="settings-admin-email"]:checked')?.closest(".settings-email-row");
-        selectedAdminEmail = selectedAdminRow?.querySelector('input[type="email"]')?.value.trim() || null;
-        if (emails.length === 0 || !selectedAdminEmail || !emails.includes(selectedAdminEmail)) {
-          emailStatus.textContent = "Keep at least one allowed email and select one as the administrator.";
+        selectedAdminEmails = [...document.querySelectorAll('#settings-email-list .settings-email-row')]
+          .filter((row) => row.querySelector(".admin-role-toggle")?.getAttribute("aria-pressed") === "true")
+          .map((row) => row.querySelector('input[type="email"]').value.trim());
+        const normalizedEmails = new Set(emails.map((email) => email.toLowerCase()));
+        if (emails.length === 0 || selectedAdminEmails.length === 0 || selectedAdminEmails.some((email) => !normalizedEmails.has(email.toLowerCase()))) {
+          emailStatus.textContent = "Keep at least one allowed email and designate at least one administrator.";
           emailStatus.classList.add("error");
           return false;
         }
         request.allowedEmails = emails.join(",");
-        request.adminEmail = selectedAdminEmail;
+        request.adminEmails = selectedAdminEmails.join(",");
         emailStatus.classList.remove("error", "success");
         emailStatus.textContent = "";
       }
@@ -2008,7 +2027,7 @@
         message.textContent = includeAllowedEmails ? "Settings and allowed email addresses saved." : "Settings saved.";
         if (includeAllowedEmails) {
           const normalizedEmails = [...new Set(emails.map((email) => email.toLowerCase()))];
-          renderAllowedEmailFields(normalizedEmails, selectedAdminEmail);
+          renderAllowedEmailFields(normalizedEmails, selectedAdminEmails);
           const emailStatus = document.querySelector("#settings-email-status");
           emailStatus.textContent = "Saved with settings.";
           emailStatus.classList.add("success");

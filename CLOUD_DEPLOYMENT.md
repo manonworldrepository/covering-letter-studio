@@ -93,7 +93,7 @@ Configure these environment variables on Cloud Run:
 | `JWT_PRIVATE_KEY_BASE64` | Yes | Base64-encoded RSA private key for JWT signing (see below) |
 | `JWT_PUBLIC_KEY_BASE64` | Yes | Base64-encoded RSA public key for JWT verification (see below) |
 
-Each user sets their own Gemini API key and model inside the app. Allowed accounts and administrator assignment are persisted in `.data/.account-access`; account files are persisted under `.data/accounts/`.
+Each user sets their own Gemini API key and model inside the app. Allowed accounts and administrator assignments are persisted in `.data/.account-access`; multiple admins can be assigned from first-run setup or Settings, and account files are persisted under `.data/accounts/`.
 
 ### JWT Key Pair Generation (Required for Cloud Run)
 
@@ -459,7 +459,7 @@ Go to your GitHub repository → **Settings** → **Secrets and variables** → 
 
 #### 6. Configure environment variables on Cloud Run
 
-The workflow updates its managed environment variables automatically on each deployment and configures a one-instance maximum for the file-backed archive storage. If the optional `ALLOWED_EMAILS` secret is set, it supplies the initial Cloud Run allowlist; in-app administrator changes are persisted in the `.data` archive. On a fresh service without an allowlist, use the first-run setup screen before signing in.
+The workflow updates its managed environment variables automatically on each deployment and configures a one-instance maximum for the file-backed archive storage. If the optional `ALLOWED_EMAILS` secret is set, it supplies the initial Cloud Run allowlist; in-app administrator changes are persisted in the `.data` archive. `ADMIN_EMAILS` can optionally provide a comma-separated initial admin list; the legacy single `ADMIN_EMAIL` is also supported. On a fresh service without an allowlist, use the first-run setup screen before signing in.
 
 ### First deployment
 

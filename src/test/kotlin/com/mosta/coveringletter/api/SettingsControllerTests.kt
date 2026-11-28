@@ -94,9 +94,25 @@ class SettingsControllerTests {
 			mockSettings.savedAllowedEmails
 		)
 		assertEquals(
-			listOf("ALLOWED_EMAILS=new@example.com,owner@example.com", "ADMIN_EMAIL=new@example.com"),
+			listOf("ALLOWED_EMAILS=new@example.com,owner@example.com", "ADMIN_EMAILS=new@example.com", "ADMIN_EMAIL=new@example.com"),
 			Files.readAllLines(temporaryDirectory.resolve(".env"))
 		)
+	}
+
+	@Test
+	fun `settings save multiple administrators`() {
+		controller.saveSettings(
+			AppSettingsRequest(
+				apiKey = "",
+				model = "gemini-3.1-flash-lite",
+				allowedEmails = "owner@example.com,admin@example.com,user@example.com",
+				adminEmails = "owner@example.com,admin@example.com"
+			)
+		).block()
+
+		assertEquals(setOf("owner@example.com", "admin@example.com"), allowedEmails.adminEmails())
+		assertTrue(allowedEmails.isAdmin("admin@example.com"))
+		assertFalse(allowedEmails.isAdmin("user@example.com"))
 	}
 
 	@Test

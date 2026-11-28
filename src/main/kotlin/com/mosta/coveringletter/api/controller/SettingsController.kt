@@ -43,18 +43,19 @@ class SettingsController(
 
 	@PostMapping("/api/settings", consumes = [MediaType.APPLICATION_JSON_VALUE])
 	fun saveSettings(@Valid @RequestBody request: AppSettingsRequest, principal: Principal): Mono<AppSettingsStatus> {
+		val requestedAdminEmails = request.adminEmails ?: request.adminEmail
 		request.allowedEmails?.let {
 			allowedEmails.requireAdmin(principal.name)
-			allowedEmails.validateUpdate(it, request.adminEmail)
+			allowedEmails.validateUpdate(it, requestedAdminEmails)
 		}
-		if (request.allowedEmails == null && request.adminEmail != null) {
+		if (request.allowedEmails == null && requestedAdminEmails != null) {
 			return Mono.error(org.springframework.web.server.ResponseStatusException(
 				org.springframework.http.HttpStatus.BAD_REQUEST,
 				"Allowed emails and the admin assignment must be saved together."
 			))
 		}
 		return settings.save(request, principal.name)
-			.doOnSuccess { request.allowedEmails?.let { allowedEmails.update(it, request.adminEmail) } }
+			.doOnSuccess { request.allowedEmails?.let { allowedEmails.update(it, requestedAdminEmails) } }
 			.map { settings.status(resumeStore.status(principal.name), principal.name) }
 	}
 

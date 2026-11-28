@@ -12,7 +12,8 @@ import java.nio.file.StandardCopyOption
 @Service
 class AllowedEmailsService(
 	@Value("\${coverletter.security.allowed-emails:}") private val configuredEmailsProperty: String,
-	@Value("\${coverletter.security.admin-email:}") private val configuredAdminEmailProperty: String = ""
+	@Value("\${coverletter.security.admin-email:}") private val configuredAdminEmailProperty: String = "",
+	@Value("\${coverletter.security.admin-emails:}") private val configuredAdminEmailsProperty: String = ""
 ) {
 	internal var envFile: Path = Paths.get(".env").toAbsolutePath().normalize()
 	private val defaultEnvFile = Paths.get(".env").toAbsolutePath().normalize()
@@ -20,9 +21,11 @@ class AllowedEmailsService(
 
 	fun allowedEmails(): Set<String> = config().emails
 
-	fun adminEmail(): String? = config().adminEmail
+	fun adminEmails(): Set<String> = config().adminEmails
 
-	fun isAdmin(email: String): Boolean = email.trim().lowercase() == adminEmail()
+	fun adminEmail(): String? = adminEmails().firstOrNull()
+
+	fun isAdmin(email: String): Boolean = email.trim().lowercase() in adminEmails()
 
 	fun requireAdmin(email: String) {
 		if (!isAdmin(email)) throw ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator access is required.")
@@ -34,10 +37,13 @@ class AllowedEmailsService(
 		val env = readEnv()
 		val emails = parseEmails(configuredEmailsProperty)
 			.ifEmpty { parseEmails(env["ALLOWED_EMAILS"].orEmpty()) }
-		val admin = env["ADMIN_EMAIL"]
+		val admins = env["ADMIN_EMAILS"]?.takeIf(String::isNotBlank)
+			?: env["ADMIN_EMAIL"]?.takeIf(String::isNotBlank)
+			?: configuredAdminEmailsProperty.takeIf(String::isNotBlank)
 			?: configuredAdminEmailProperty.takeIf(String::isNotBlank)
+			?: System.getenv("ADMIN_EMAILS")
 			?: System.getenv("ADMIN_EMAIL")
-		return AllowedAccountConfig(emails, normalizeAdmin(admin, emails))
+		return AllowedAccountConfig(emails, normalizeAdmins(admins, emails))
 	}
 
 	private fun parseEmails(value: String): Set<String> = value.split(',')
@@ -49,33 +55,33 @@ class AllowedEmailsService(
 
 	fun allows(email: String): Boolean = email.trim().lowercase() in allowedEmails()
 
-	fun save(requestedEmails: String, requestedAdminEmail: String? = null) {
+	fun save(requestedEmails: String, requestedAdminEmails: String? = null) {
 		synchronized(setupLock) {
 			if (isConfigured()) {
 				throw ResponseStatusException(HttpStatus.NOT_FOUND)
 			}
 
-			persist(requestedEmails, requestedAdminEmail)
+			persist(requestedEmails, requestedAdminEmails)
 		}
 	}
 
 	fun update(
 		requestedEmails: String,
-		requestedAdminEmail: String? = null
+		requestedAdminEmails: String? = null
 	): Set<String> {
 		synchronized(setupLock) {
 			ensureConfiguredForUpdate()
 
-			return persist(requestedEmails, requestedAdminEmail).emails
+			return persist(requestedEmails, requestedAdminEmails).emails
 		}
 	}
 
 	fun validateUpdate(
 		requestedEmails: String,
-		requestedAdminEmail: String? = null
+		requestedAdminEmails: String? = null
 	): Set<String> = synchronized(setupLock) {
 		ensureConfiguredForUpdate()
-		normalizeConfig(requestedEmails, requestedAdminEmail).emails
+		normalizeConfig(requestedEmails, requestedAdminEmails).emails
 	}
 
 	fun reset(preservedModel: String) {
@@ -86,24 +92,24 @@ class AllowedEmailsService(
 				.toMutableList()
 			lines.add("GEMINI_MODEL=$preservedModel")
 			writeEnv(lines)
-			val emptyConfig = AllowedAccountConfig(emptySet(), null)
+			val emptyConfig = AllowedAccountConfig(emptySet(), emptySet())
 			writeAccessConfig(emptyConfig)
 		}
 	}
 
 	private fun persist(
 		requestedEmails: String,
-		requestedAdminEmail: String?
+		requestedAdminEmails: String?
 	): AllowedAccountConfig {
-		val config = normalizeConfig(requestedEmails, requestedAdminEmail)
-		writeEnv(config.emails.joinToString(","), config.adminEmail)
+		val config = normalizeConfig(requestedEmails, requestedAdminEmails)
+		writeEnv(config.emails.joinToString(","), config.adminEmails.joinToString(","))
 		writeAccessConfig(config)
 		return config
 	}
 
 	private fun normalizeConfig(
 		requestedEmails: String,
-		requestedAdminEmail: String?
+		requestedAdminEmails: String?
 	): AllowedAccountConfig {
 		val emails = requestedEmails.split(',').map { it.trim().lowercase() }
 		if (requestedEmails.length > MAX_EMAILS_LENGTH || emails.isEmpty() || emails.size > MAX_EMAIL_COUNT ||
@@ -116,16 +122,16 @@ class AllowedEmailsService(
 		}
 
 		val distinctEmails = emails.distinct().toSet()
-		val admin = normalizeAdmin(requestedAdminEmail, distinctEmails)
-		if (admin == null || admin !in distinctEmails) {
-			throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Select one allowed email address as the admin.")
+		val admins = normalizeAdmins(requestedAdminEmails, distinctEmails)
+		if (admins.isEmpty() || admins.any { it !in distinctEmails }) {
+			throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one allowed email address as an admin.")
 		}
-		return AllowedAccountConfig(distinctEmails, admin)
+		return AllowedAccountConfig(distinctEmails, admins)
 	}
 
-	private fun normalizeAdmin(requestedAdminEmail: String?, emails: Set<String>): String? {
-		val requested = requestedAdminEmail?.trim()?.lowercase()?.takeIf(String::isNotBlank)
-		return requested ?: emails.firstOrNull()
+	private fun normalizeAdmins(requestedAdminEmails: String?, emails: Set<String>): Set<String> {
+		if (requestedAdminEmails == null) return emails.firstOrNull()?.let(::setOf).orEmpty()
+		return requestedAdminEmails.split(',').map { it.trim().lowercase() }.filter(String::isNotBlank).toSet()
 	}
 
 	private fun ensureConfiguredForUpdate() {
@@ -157,22 +163,25 @@ class AllowedEmailsService(
 			match.groupValues[1] to match.groupValues[2].trim()
 		}.toMap()
 		val emails = parseEmails(values["ALLOWED_EMAILS"].orEmpty())
-		val admin = values["ADMIN_EMAIL"]?.trim()?.lowercase()?.takeIf { it in emails }
-		return AllowedAccountConfig(emails, admin ?: emails.firstOrNull())
+		val configuredAdmins = values["ADMIN_EMAILS"]?.takeIf(String::isNotBlank) ?: values["ADMIN_EMAIL"]
+		val admins = normalizeAdmins(configuredAdmins, emails).intersect(emails)
+		return AllowedAccountConfig(emails, admins.ifEmpty { emails.firstOrNull()?.let(::setOf).orEmpty() })
 	}
 
-	private fun writeEnv(value: String, adminEmail: String?) {
+	private fun writeEnv(value: String, adminEmails: String) {
 		val lines = if (Files.exists(envFile)) Files.readAllLines(envFile).toMutableList() else mutableListOf()
 		setEnvValue(lines, "ALLOWED_EMAILS", value)
-		if (adminEmail == null) removeEnvValue(lines, "ADMIN_EMAIL") else setEnvValue(lines, "ADMIN_EMAIL", adminEmail)
+		setEnvValue(lines, "ADMIN_EMAILS", adminEmails)
+		setEnvValue(lines, "ADMIN_EMAIL", adminEmails.substringBefore(','))
 		writeEnv(lines)
 	}
 
 	private fun writeAccessConfig(config: AllowedAccountConfig) {
 		val file = accessConfigFile()
 		Files.createDirectories(file.parent)
-		val lines = listOf("ALLOWED_EMAILS=${config.emails.joinToString(",")}") +
-			listOfNotNull(config.adminEmail?.let { "ADMIN_EMAIL=$it" })
+		val lines = mutableListOf("ALLOWED_EMAILS=${config.emails.joinToString(",")}")
+		if (config.adminEmails.isNotEmpty()) lines.add("ADMIN_EMAILS=${config.adminEmails.joinToString(",")}")
+		config.adminEmails.firstOrNull()?.let { lines.add("ADMIN_EMAIL=$it") }
 		val temporary = Files.createTempFile(file.parent, ".account-access-", ".tmp")
 		try {
 			Files.write(temporary, lines)
@@ -227,4 +236,4 @@ class AllowedEmailsService(
 	}
 }
 
-private data class AllowedAccountConfig(val emails: Set<String>, val adminEmail: String?)
+private data class AllowedAccountConfig(val emails: Set<String>, val adminEmails: Set<String>)

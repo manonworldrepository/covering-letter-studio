@@ -48,7 +48,12 @@ class AllowedEmailsControllerTests {
 
 		assertEquals(listOf("admin@example.com", "new@example.com"), result.emails)
 		assertEquals(
-			listOf("GEMINI_API_KEY=keep-this", "ALLOWED_EMAILS=new@example.com,admin@example.com", "ADMIN_EMAIL=new@example.com"),
+			listOf(
+				"GEMINI_API_KEY=keep-this",
+				"ALLOWED_EMAILS=new@example.com,admin@example.com",
+				"ADMIN_EMAILS=new@example.com",
+				"ADMIN_EMAIL=new@example.com"
+			),
 			Files.readAllLines(envFile)
 		)
 		assertTrue(response.headers.cacheControl?.contains("no-store", ignoreCase = true) == true)
@@ -77,6 +82,22 @@ class AllowedEmailsControllerTests {
 		}
 
 		assertEquals(HttpStatus.FORBIDDEN, exception.statusCode)
+	}
+
+	@Test
+	fun `any configured admin can manage allowed accounts`() {
+		val envFile = temporaryDirectory.resolve(".env")
+		Files.writeString(
+			envFile,
+			"ALLOWED_EMAILS=owner@example.com,second-admin@example.com,user@example.com\nADMIN_EMAILS=owner@example.com,second-admin@example.com\n"
+		)
+		val controller = AllowedEmailsController(allowedEmails(envFile))
+		val secondAdmin = java.security.Principal { "second-admin@example.com" }
+
+		val result = controller.getAllowedEmails(MockServerHttpResponse(), secondAdmin)
+
+		assertEquals(listOf("owner@example.com", "second-admin@example.com", "user@example.com"), result.emails)
+		assertEquals(listOf("owner@example.com", "second-admin@example.com"), result.adminEmails)
 	}
 
 	private fun allowedEmails(envFile: Path) = AllowedEmailsService("").also { it.envFile = envFile }

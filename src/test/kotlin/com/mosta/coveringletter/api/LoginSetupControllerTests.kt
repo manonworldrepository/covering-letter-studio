@@ -39,9 +39,25 @@ class LoginSetupControllerTests {
 		assertEquals(true, result.configured)
 		assertEquals("login.html", page.filename)
 		assertEquals(
-			listOf("ALLOWED_EMAILS=owner@gmail.com,admin@gmail.com", "ADMIN_EMAIL=owner@gmail.com"),
+			listOf("ALLOWED_EMAILS=owner@gmail.com,admin@gmail.com", "ADMIN_EMAILS=owner@gmail.com", "ADMIN_EMAIL=owner@gmail.com"),
 			Files.readAllLines(temporaryDirectory.resolve(".env"))
 		)
+	}
+
+	@Test
+	fun `initial setup can assign more than one administrator`() {
+		val controller = controller()
+
+		controller.saveAllowedEmails(
+			AllowedEmailsSetupRequest(
+				"owner@gmail.com,admin@gmail.com,user@gmail.com",
+				adminEmails = "owner@gmail.com,admin@gmail.com"
+			)
+		)
+
+		val accessFile = temporaryDirectory.resolve(".account-access")
+		assertTrue(Files.readString(accessFile).contains("ADMIN_EMAILS=owner@gmail.com,admin@gmail.com"))
+		assertTrue(Files.readString(accessFile).contains("ADMIN_EMAIL=owner@gmail.com"))
 	}
 
 	@Test

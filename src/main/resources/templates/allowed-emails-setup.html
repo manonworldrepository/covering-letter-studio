@@ -18,9 +18,13 @@
     input:focus-visible, button:focus-visible { outline: 3px solid #3158d555; outline-offset: 2px; }
     .email-fields { display: grid; gap: 10px; }
     .email-row { display: flex; align-items: center; gap: 8px; }
-    .email-row input[type="radio"] { width: auto; margin: 0; }
     .email-row .email-input { flex: 1; }
     .email-row button { width: auto; flex: 0 0 auto; }
+    .email-row .admin-role-toggle { min-width: 92px; border: 1px solid; font-size: 12px; font-weight: 700; }
+    .email-row .admin-role-toggle.is-admin { color: #166534; border-color: #16a34a; background: #dcfce7; }
+    .email-row .admin-role-toggle.is-admin:hover { background: #bbf7d0; }
+    .email-row .admin-role-toggle.not-admin { color: #991b1b; border-color: #dc2626; background: #fde8ec; }
+    .email-row .admin-role-toggle.not-admin:hover { background: #fecdd3; }
     .secondary { border: 1px solid #cbd3e1; background: #fff; color: #172033; }
     .secondary:hover { background: #f2f5fb; }
     .actions { display: flex; gap: 10px; margin-top: 12px; }
@@ -38,9 +42,9 @@
   <main>
     <div class="logo" aria-hidden="true">📝</div>
     <h1>Set up allowed accounts</h1>
-    <p>Choose the Google accounts permitted to sign in. Select exactly one account as the administrator; the first address is selected by default.</p>
+    <p>Choose the Google accounts permitted to sign in. Use the Admin toggle beside each address to grant administrator access; the first address is selected by default.</p>
     <form id="setup-form">
-    <label>Allowed email addresses and administrator</label>
+    <label>Allowed email addresses and administrators</label>
       <div id="email-fields" class="email-fields"></div>
       <div class="actions">
         <button class="secondary" id="add-email" type="button">Add email</button>
@@ -60,11 +64,6 @@
     function addEmailField(value = '') {
       const row = document.createElement('div');
       row.className = 'email-row';
-      const admin = document.createElement('input');
-      admin.type = 'radio';
-      admin.name = 'adminEmail';
-      admin.setAttribute('aria-label', 'Make this email the administrator');
-      admin.checked = !emailFields.querySelector('input[name="adminEmail"]:checked');
       const input = document.createElement('input');
       input.className = 'email-input';
       input.type = 'email';
@@ -75,17 +74,31 @@
       input.placeholder = 'you@gmail.com';
       input.setAttribute('aria-label', 'Allowed email address');
       input.value = value;
+      const adminToggle = document.createElement('button');
+      adminToggle.type = 'button';
+      adminToggle.className = 'admin-role-toggle';
+      const updateAdminToggle = (enabled) => {
+        adminToggle.classList.toggle('is-admin', enabled);
+        adminToggle.classList.toggle('not-admin', !enabled);
+        adminToggle.setAttribute('aria-pressed', String(enabled));
+        adminToggle.textContent = enabled ? 'Admin' : 'Not admin';
+        adminToggle.setAttribute('aria-label', `${enabled ? 'Remove' : 'Make'} ${input.value || 'this account'} ${enabled ? 'administrator' : 'an administrator'}`);
+      };
+      updateAdminToggle(!emailFields.querySelector('.admin-role-toggle[aria-pressed="true"]'));
+      adminToggle.addEventListener('click', () => updateAdminToggle(adminToggle.getAttribute('aria-pressed') !== 'true'));
+      input.addEventListener('input', () => updateAdminToggle(adminToggle.getAttribute('aria-pressed') === 'true'));
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'secondary';
       remove.textContent = 'Remove';
       remove.setAttribute('aria-label', 'Remove email field');
       remove.addEventListener('click', () => {
-        const wasAdmin = admin.checked;
         row.remove();
-        if (wasAdmin) emailFields.querySelector('input[name="adminEmail"]')?.click();
+        if (!emailFields.querySelector('.admin-role-toggle[aria-pressed="true"]')) {
+          emailFields.querySelector('.admin-role-toggle')?.click();
+        }
       });
-      row.append(admin, input, remove);
+      row.append(input, adminToggle, remove);
       emailFields.append(row);
       input.focus();
     }
@@ -103,16 +116,17 @@
         .filter((input) => input.type === 'email')
         .map((input) => input.value.trim())
         .filter(Boolean);
-      const adminRow = emailFields.querySelector('input[name="adminEmail"]:checked')?.closest('.email-row');
-      const adminEmail = adminRow?.querySelector('input[type="email"]')?.value.trim();
+      const adminEmails = Array.from(emailFields.querySelectorAll('.email-row'))
+        .filter((row) => row.querySelector('.admin-role-toggle')?.getAttribute('aria-pressed') === 'true')
+        .map((row) => row.querySelector('input[type="email"]').value.trim());
       if (emails.length === 0) {
         status.className = 'status error';
         status.textContent = 'Add at least one allowed email address.';
         return;
       }
-      if (!adminEmail || !emails.includes(adminEmail)) {
+      if (adminEmails.length === 0 || adminEmails.some((email) => !emails.some((allowedEmail) => allowedEmail.toLowerCase() === email.toLowerCase()))) {
         status.className = 'status error';
-        status.textContent = 'Select one of the allowed email addresses as the administrator.';
+        status.textContent = 'Designate at least one of the allowed email addresses as an administrator.';
         return;
       }
       button.disabled = true;
@@ -123,7 +137,7 @@
         const response = await fetch('/api/setup/allowed-emails', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ emails: emails.join(','), adminEmail })
+          body: JSON.stringify({ emails: emails.join(','), adminEmails: adminEmails.join(',') })
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || 'Could not save allowed accounts.');

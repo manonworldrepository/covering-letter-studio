@@ -38,6 +38,7 @@ class AllowedEmailsServiceTests {
 			listOf(
 				"GEMINI_API_KEY=keep-this",
 				"ALLOWED_EMAILS=person@gmail.com,admin@example.com",
+				"ADMIN_EMAILS=person@gmail.com",
 				"ADMIN_EMAIL=person@gmail.com"
 			),
 			Files.readAllLines(envFile)
@@ -97,6 +98,7 @@ class AllowedEmailsServiceTests {
 			listOf(
 				"GEMINI_API_KEY=keep-this",
 				"ALLOWED_EMAILS=owner@example.com,admin@example.com",
+				"ADMIN_EMAILS=owner@example.com",
 				"ADMIN_EMAIL=owner@example.com"
 			),
 			Files.readAllLines(envFile)
@@ -113,9 +115,60 @@ class AllowedEmailsServiceTests {
 		assertTrue(service.allows("new-owner@example.com"))
 		assertFalse(service.allows("owner@example.com"))
 		assertEquals(
-			listOf("ALLOWED_EMAILS=new-owner@example.com", "ADMIN_EMAIL=new-owner@example.com"),
+			listOf("ALLOWED_EMAILS=new-owner@example.com", "ADMIN_EMAILS=new-owner@example.com", "ADMIN_EMAIL=new-owner@example.com"),
 			Files.readAllLines(envFile)
 		)
+	}
+
+	@Test
+	fun `saves multiple admins and grants each administrator access`() {
+		val envFile = temporaryDirectory.resolve(".env")
+		Files.writeString(envFile, "ALLOWED_EMAILS=owner@example.com,admin@example.com,user@example.com\n")
+		val service = service("", envFile)
+
+		service.update("owner@example.com,admin@example.com,user@example.com", "OWNER@example.com,admin@example.com")
+
+		assertEquals(setOf("owner@example.com", "admin@example.com"), service.adminEmails())
+		assertTrue(service.isAdmin("OWNER@example.com"))
+		assertTrue(service.isAdmin("admin@example.com"))
+		assertFalse(service.isAdmin("user@example.com"))
+		assertEquals(
+			listOf(
+				"ALLOWED_EMAILS=owner@example.com,admin@example.com,user@example.com",
+				"ADMIN_EMAILS=owner@example.com,admin@example.com",
+				"ADMIN_EMAIL=owner@example.com"
+			),
+			Files.readAllLines(envFile)
+		)
+	}
+
+	@Test
+	fun `reads a legacy single admin access file`() {
+		val envFile = temporaryDirectory.resolve(".env")
+		Files.writeString(envFile, "ALLOWED_EMAILS=owner@example.com,admin@example.com\n")
+		Files.writeString(
+			temporaryDirectory.resolve(".account-access"),
+			"ALLOWED_EMAILS=owner@example.com,admin@example.com\nADMIN_EMAIL=admin@example.com\n"
+		)
+		val service = service("", envFile)
+
+		assertEquals(setOf("admin@example.com"), service.adminEmails())
+		assertTrue(service.isAdmin("admin@example.com"))
+		assertFalse(service.isAdmin("owner@example.com"))
+	}
+
+	@Test
+	fun `rejects an empty admin selection`() {
+		val envFile = temporaryDirectory.resolve(".env")
+		Files.writeString(envFile, "ALLOWED_EMAILS=owner@example.com\n")
+		val service = service("", envFile)
+
+		val exception = assertThrows(ResponseStatusException::class.java) {
+			service.update("owner@example.com", "")
+		}
+
+		assertEquals(HttpStatus.BAD_REQUEST, exception.statusCode)
+		assertTrue(service.isAdmin("owner@example.com"))
 	}
 
 	@Test

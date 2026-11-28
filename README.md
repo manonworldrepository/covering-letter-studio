@@ -15,13 +15,13 @@ Cover Letter Studio is a multi-account application that uses Google Gemini to dr
 
 ## Google Sign-In configuration
 
-On first launch, if no allowed emails are configured, a one-time setup screen appears before Google Sign-In. Enter one Google account email address per field and select exactly one as administrator; the first address is selected by default. If `ALLOWED_EMAILS` is already set in the environment or root `.env`, setup is skipped and the first configured address is the default administrator unless `ADMIN_EMAIL` is set. Sign-in is restricted to the configured list; the app does not automatically allow every Gmail account.
+On first launch, if no allowed emails are configured, a one-time setup screen appears before Google Sign-In. Enter one Google account email address per field and use the Admin toggle beside each address to grant administrator access; the first address is selected by default. If `ALLOWED_EMAILS` is already set in the environment or root `.env`, setup is skipped and the first configured address is the default administrator unless `ADMIN_EMAILS` (or the legacy single-address `ADMIN_EMAIL`) is set. Sign-in is restricted to the configured list; the app does not automatically allow every Gmail account.
 
-Only the administrator can edit the allowed-account list or reassign the administrator from **Settings**. The Settings form saves the administrator's personal Gemini key/model and account changes together, and it cannot save without at least one allowed address and an administrator. The administrator can view every account's resumes, supporting documents, and applied jobs; the all-applications grid labels each row with its owner. Cross-account private data is read-only to the admin view, but shared legacy records can be deleted by any user.
+Only administrators can edit the allowed-account list or assign administrator roles from **Settings**. The Settings form saves the current administrator's personal Gemini key/model and account changes together, and it cannot save without at least one allowed address and one administrator. Every administrator can view every account's resumes, supporting documents, and applied jobs; the all-applications grid labels each row with its owner. Cross-account private data is read-only to the admin view, but shared legacy records can be deleted by any user.
 
 Existing legacy resumes, supporting documents, and applied jobs remain visible to all accounts as shared data. Any user can delete a shared legacy record; that deletion removes it for everyone. New uploads and applications are saved privately and remain deletable only by their owner. Each account has its own document selections, so selecting a shared legacy document does not change another user's selections. On Cloud Run, the existing shared dataset can also be copied into an owner's account workspace with the one-time migration task in `CLOUD_DEPLOYMENT.md`; the application does not special-case any email address.
 
-**Reset application settings** is available to the administrator in **Settings** and requires confirmation. It clears the administrator's saved Gemini API key and the global allowed-account/admin list, preserves the selected Gemini model and Google OAuth credentials, signs out the administrator, and returns to first-run account setup. It does not delete resumes, supporting documents, or applied jobs.
+**Reset application settings** is available to administrators in **Settings** and requires confirmation. It clears the current administrator's saved Gemini API key and the global allowed-account/admin list, preserves the selected Gemini model and Google OAuth credentials, signs out the administrator, and returns to first-run account setup. It does not delete resumes, supporting documents, or applied jobs.
 
 Create a Google OAuth client for your app and provide `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the root `.env` file or as environment variables. For local development, add `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI for that client. The callback URI is generated from the current host, so the same setup works with a Cloud Run URL when that URL is registered with the OAuth client. Gemini keys and model choices are saved in each user's `.data/accounts/<encoded-email>/.env`, not in a shared account setting.
 
@@ -33,10 +33,10 @@ Run commands from the project root. After sign-in, each user sets a Gemini API k
 GOOGLE_CLIENT_ID=your-oauth-client-id
 GOOGLE_CLIENT_SECRET=your-oauth-client-secret
 ALLOWED_EMAILS=your.email@gmail.com
-ADMIN_EMAIL=your.email@gmail.com
+ADMIN_EMAILS=your.email@gmail.com
 ```
 
-`ADMIN_EMAIL` is optional; when omitted, the first address in `ALLOWED_EMAILS` becomes administrator. Keep `.env` private; it is excluded from Git. In-app changes persist in `.data` alongside each account's data.
+`ADMIN_EMAILS` is optional and accepts a comma-separated list; when omitted, the first address in `ALLOWED_EMAILS` becomes administrator. Existing installations may continue using the legacy single-address `ADMIN_EMAIL`. Keep `.env` private; it is excluded from Git. In-app changes persist in `.data` alongside each account's data.
 
 ### Spring Boot with Gradle
 

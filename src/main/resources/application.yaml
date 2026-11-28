@@ -56,6 +56,7 @@ coverletter:
   security:
     # Configure the Google account(s) allowed to sign in in the root .env file.
     allowed-emails: ${ALLOWED_EMAILS:}
+    admin-emails: ${ADMIN_EMAILS:}
   cloud-storage:
     enabled: ${CLOUD_STORAGE_ENABLED:false}
     bucket: ${CLOUD_STORAGE_BUCKET:}

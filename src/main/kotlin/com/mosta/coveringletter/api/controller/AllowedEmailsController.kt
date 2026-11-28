@@ -20,7 +20,7 @@ class AllowedEmailsController(
 	fun getAllowedEmails(response: ServerHttpResponse, principal: Principal): AllowedEmailsResponse {
 		allowedEmails.requireAdmin(principal.name)
 		response.headers.cacheControl = "no-store"
-		return AllowedEmailsResponse(allowedEmails.allowedEmails().sorted(), allowedEmails.adminEmail())
+		return AllowedEmailsResponse(allowedEmails.allowedEmails().sorted(), allowedEmails.adminEmails().sorted())
 	}
 
 	@PutMapping(
@@ -36,7 +36,7 @@ class AllowedEmailsController(
 		if (!allowedEmails.isConfigured()) throw org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND)
 		allowedEmails.requireAdmin(principal.name)
 		response.headers.cacheControl = "no-store"
-		val emails = allowedEmails.update(request.emails, request.adminEmail)
-		return AllowedEmailsResponse(emails.sorted(), allowedEmails.adminEmail())
+		val emails = allowedEmails.update(request.emails, request.adminEmails ?: request.adminEmail)
+		return AllowedEmailsResponse(emails.sorted(), allowedEmails.adminEmails().sorted())
 	}
 }
