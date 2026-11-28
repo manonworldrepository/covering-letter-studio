@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.27] - 2026-11-28
+
+### Fixed
+- Restored applied-job Clear All and owner-only Remove controls, and reliably preserved source certifications in tailored resumes
+
 ## [v3.3.26] - 2026-11-28
 
 ### Fixed

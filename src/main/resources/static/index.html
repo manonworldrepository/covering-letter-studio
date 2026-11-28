@@ -3074,6 +3074,11 @@
       return `${day}.${month}`;
     }
 
+    function ownsAppliedJob(job) {
+      const ownerEmail = typeof job.ownerEmail === "string" ? job.ownerEmail.trim().toLowerCase() : "";
+      return ownerEmail !== "" && ownerEmail === currentUserEmail.trim().toLowerCase();
+    }
+
     async function loadAppliedJobs({ scrollToPageEnd = false } = {}) {
       const loadSequence = ++appliedJobsLoadSequence;
       appliedJobsLoading.hidden = false;
@@ -3107,9 +3112,7 @@
           return;
         }
         appliedJobsEmpty.hidden = true;
-        const removableJobs = currentUserIsAdmin
-          ? []
-          : jobs.filter((job) => job.shared || job.ownerEmail === currentUserEmail);
+        const removableJobs = currentUserIsAdmin ? [] : jobs.filter((job) => job.shared || ownsAppliedJob(job));
         const page = AppliedJobsPagination.getPage(jobs, appliedJobsCurrentPage, appliedJobsPageSize);
         appliedJobsCurrentPage = page.page;
         appliedJobsPageCount = page.pageCount;
@@ -3195,8 +3198,8 @@
           tdDate.textContent = dateStr;
           tr.appendChild(tdDate);
           const jobStatus = job.status || "PROGRESSING";
-          const canEditJob = !currentUserIsAdmin && !job.shared && job.ownerEmail === currentUserEmail;
-          const canDeleteJob = job.shared || canEditJob;
+          const canEditJob = !currentUserIsAdmin && !job.shared && ownsAppliedJob(job);
+          const canDeleteJob = job.shared || ownsAppliedJob(job);
           const tdActions = document.createElement("td");
           tdActions.className = "col-actions";
           const statusBadge = document.createElement("span");

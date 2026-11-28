@@ -8,6 +8,7 @@ import com.mosta.coveringletter.pdf.CoverLetterPdfGenerator
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.supportingdocument.SupportingDocumentStore
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -43,7 +44,7 @@ class ResumeTailoringServiceTests {
 	fun `tailors resume using selected resume and supporting documents`() {
 		resumeStore.saveBytes("resume.pdf", pdfGenerator.create("John Doe. Software engineer."))
 		supportingDocumentStore.saveBytes(
-			"project.pdf",
+			"certificates.pdf",
 			pdfGenerator.create("Built agentic workflows for customers.\nSpring Professional Developer")
 		)
 		supportingDocumentStore.select(setOf(supportingDocumentStore.list().single().id))
@@ -54,7 +55,9 @@ class ResumeTailoringServiceTests {
 		assertTrue(mockGenerator.lastResume.contains("John Doe"))
 		assertTrue(mockGenerator.lastSupportingDocuments.contains("agentic workflows"))
 		assertTrue(mockGenerator.lastSupportingDocuments.contains("Spring Professional Developer"))
-		assertEquals("Tailored resume content", result?.resume)
+		assertTrue(result?.resume?.contains("CERTIFICATIONS") == true)
+		assertTrue(result?.resume?.contains("Spring Professional Developer") == true)
+		assertFalse(result?.resume?.contains("certificates.pdf") == true)
 	}
 
 	@Test

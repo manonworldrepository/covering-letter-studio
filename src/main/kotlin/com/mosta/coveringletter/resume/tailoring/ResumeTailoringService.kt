@@ -19,6 +19,16 @@ class ResumeTailoringService(
 				} else {
 					generator.generateForAccount(jobDescription.trim(), input.resume, input.supportingDocuments, accountEmail)
 				}
-				generation.doOnSuccess { loggingAspect.logResumeTailored(accountEmail) }
+				generation
+					.map { result ->
+						result.copy(
+							resume = ResumeCertificationPreserver.preserve(
+								result.resume,
+								input.resume,
+								input.supportingDocuments
+							)
+						)
+					}
+					.doOnSuccess { loggingAspect.logResumeTailored(accountEmail) }
 			}
 }

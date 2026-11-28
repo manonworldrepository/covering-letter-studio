@@ -110,3 +110,46 @@ test("page-end scrolling targets the document bottom after pagination loads", ()
 
   assert.deepEqual(scrollOptions, { top: 3210, behavior: "smooth" });
 });
+
+test("only applied-job owners and shared rows show the remove action", () => {
+  const script = getInlineApplicationScript();
+  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
+  const permissionSource = script.match(/const canDeleteJob = job\.shared \|\| ownsAppliedJob\(job\);/)?.[0];
+
+  assert.ok(ownershipSource, "expected normalized applied-job ownership check");
+  assert.ok(permissionSource, "expected applied-job row delete permissions");
+  const canDeleteJob = new Function(
+    "currentUserEmail",
+    "currentUserIsAdmin",
+    "job",
+    `${ownershipSource}\n${permissionSource}\nreturn canDeleteJob;`
+  );
+
+  assert.equal(canDeleteJob("user@example.com", false, { shared: false, ownerEmail: "user@example.com" }), true);
+  assert.equal(canDeleteJob("Admin@Example.com", true, { shared: false, ownerEmail: " admin@example.com " }), true);
+  assert.equal(canDeleteJob("admin@example.com", true, { shared: false, ownerEmail: "user@example.com" }), false);
+  assert.equal(canDeleteJob("user@example.com", false, { shared: false }), false);
+  assert.equal(canDeleteJob("admin@example.com", true, { shared: true, ownerEmail: "Shared legacy data" }), true);
+});
+
+test("applied-job clear actions use only deletable jobs and keep admin Clear All hidden", () => {
+  const script = getInlineApplicationScript();
+  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
+  const removableJobsSource = script.match(/const removableJobs = currentUserIsAdmin \? \[\] : jobs\.filter\(\(job\) => job\.shared \|\| ownsAppliedJob\(job\)\);/)?.[0];
+
+  assert.ok(removableJobsSource, "expected a scoped removable-jobs list for Clear All");
+  const getRemovableJobs = new Function(
+    "jobs",
+    "currentUserIsAdmin",
+    "currentUserEmail",
+    `${ownershipSource}\n${removableJobsSource}\nreturn removableJobs;`
+  );
+  const jobs = [
+    { id: "owned", ownerEmail: "user@example.com", shared: false },
+    { id: "other", ownerEmail: "other@example.com", shared: false },
+    { id: "shared", ownerEmail: "Shared legacy data", shared: true }
+  ];
+
+  assert.deepEqual(getRemovableJobs(jobs, false, "user@example.com").map((job) => job.id), ["owned", "shared"]);
+  assert.deepEqual(getRemovableJobs(jobs, true, "admin@example.com"), []);
+});
