@@ -173,7 +173,7 @@ class AppliedJobsPdfGenerator {
                     }
 
                     val s = stream!!
-                    val titleText = toSupportedText(font, truncate(job.jobTitle, 25))
+                    val titleText = toSupportedText(font, truncate(job.jobTitle, 20))
                     val companyText = toSupportedText(font, truncate(job.company, 25))
                     val ownerText = toSupportedText(font, truncate(job.ownerEmail ?: "Shared legacy data", 20))
                     val statusText = toSupportedText(font, job.status.name.lowercase().replaceFirstChar { it.uppercase() })

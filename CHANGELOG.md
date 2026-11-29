@@ -2,6 +2,12 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.31] - 2026-11-29
+
+### Changed
+- Applied-jobs PDF exports now limit job titles to 20 characters including the ellipsis
+- Kept the all/filtered export above the grid and added a page-scoped delete action beside Export page
+
 ## [v3.3.30] - 2026-11-29
 
 ### Fixed
