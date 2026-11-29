@@ -27,10 +27,11 @@ class SessionTokenLoggingAspect(
         val exchange = joinPoint.args.firstOrNull() as? ServerWebExchange ?: return response
         val token = tokenFrom(exchange, JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE)
             ?: return response
+        val sessionId = sessionIdFrom(exchange)
 
         return response.then(
             Mono.defer {
-                recordAccessTokenCheck(token, exchange.response.statusCode == HttpStatus.OK)
+                recordAccessTokenCheck(token, exchange.response.statusCode == HttpStatus.OK, sessionId)
             }
         )
     }
@@ -41,14 +42,15 @@ class SessionTokenLoggingAspect(
         val response = result as? Mono<*> ?: return result
         val exchange = joinPoint.args.firstOrNull() as? ServerWebExchange ?: return response
         val token = tokenFrom(exchange, JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE)
-        val account = token?.let(::recordRefreshStarted)?.cache()
+        val sessionId = sessionIdFrom(exchange)
+        val account = token?.let { recordRefreshStarted(it, sessionId) }?.cache()
 
         val refreshStarted = account?.then() ?: Mono.empty()
         val refreshCompleted = response.then(
             Mono.defer {
                 if (exchange.response.statusCode == HttpStatus.OK) {
                     account
-                        ?.doOnNext(::recordRefreshSucceeded)
+                        ?.doOnNext { recordRefreshSucceeded(it, sessionId) }
                         ?.then()
                         ?: Mono.empty()
                 } else {
@@ -61,23 +63,27 @@ class SessionTokenLoggingAspect(
         return refreshStarted.then(refreshCompleted)
     }
 
-    internal fun recordAccessTokenCheck(token: String, successfulResponse: Boolean): Mono<Void> =
+    internal fun recordAccessTokenCheck(
+        token: String,
+        successfulResponse: Boolean,
+        sessionId: String? = null
+    ): Mono<Void> =
         jwtService.inspectAccessToken(token)
             .filter { allowedEmails.allows(it.email) }
             .doOnNext { status ->
-                logs.record("Checking current token", status.email)
+                logs.record("Checking current token${sessionSuffix(sessionId)}", status.email)
                 if (!status.expired && successfulResponse) {
-                    logs.record("Reusing current token", status.email)
+                    logs.record("Reusing current token${sessionSuffix(sessionId)}", status.email)
                 }
             }
             .then()
 
-    internal fun recordRefreshStarted(token: String): Mono<String> =
+    internal fun recordRefreshStarted(token: String, sessionId: String? = null): Mono<String> =
         accountForRefreshToken(token)
-            .doOnNext { logs.record("Token expired, refreshing token", it) }
+            .doOnNext { logs.record("Token expired, refreshing token${sessionSuffix(sessionId)}", it) }
 
-    internal fun recordRefreshSucceeded(email: String) {
-        logs.record("Token refreshed successfully", email)
+    internal fun recordRefreshSucceeded(email: String, sessionId: String? = null) {
+        logs.record("Token refreshed successfully${sessionSuffix(sessionId)}", email)
     }
 
     private fun accountForRefreshToken(token: String): Mono<String> =
@@ -89,5 +95,17 @@ class SessionTokenLoggingAspect(
         val authHeader = exchange.request.headers.getFirst("Authorization")
         if (authHeader?.startsWith("Bearer ") == true) return authHeader.substring(7)
         return exchange.request.cookies[cookieName]?.firstOrNull()?.value
+    }
+
+    private fun sessionIdFrom(exchange: ServerWebExchange): String? =
+        exchange.request.headers.getFirst(CLIENT_SESSION_ID_HEADER)
+            ?.takeIf(SESSION_ID_PATTERN::matches)
+
+    private fun sessionSuffix(sessionId: String?): String =
+        sessionId?.takeIf(SESSION_ID_PATTERN::matches)?.let { " (session ${it.take(8)})" }.orEmpty()
+
+    private companion object {
+        const val CLIENT_SESSION_ID_HEADER = "X-Client-Session-Id"
+        val SESSION_ID_PATTERN = Regex("[a-zA-Z0-9_-]{8,64}")
     }
 }

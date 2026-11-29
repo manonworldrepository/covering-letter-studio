@@ -64,7 +64,8 @@ test("stores login tokens for the tab session and restores them after reload", a
   const auth = createSessionAuth({
     fetchImpl: async (_input, init = {}) => ({
       status: 200,
-      authorization: new Headers(init.headers).get("Authorization")
+      authorization: new Headers(init.headers).get("Authorization"),
+      sessionId: new Headers(init.headers).get("X-Client-Session-Id")
     }),
     storage,
     location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
@@ -78,7 +79,8 @@ test("stores login tokens for the tab session and restores them after reload", a
   const restoredAuth = createSessionAuth({
     fetchImpl: async (_input, init = {}) => ({
       status: 200,
-      authorization: new Headers(init.headers).get("Authorization")
+      authorization: new Headers(init.headers).get("Authorization"),
+      sessionId: new Headers(init.headers).get("X-Client-Session-Id")
     }),
     storage,
     location: { search: "", pathname: "/" },
@@ -87,6 +89,7 @@ test("stores login tokens for the tab session and restores them after reload", a
   const restoredResponse = await restoredAuth.fetchWithAuth("/api/private");
 
   assert.equal(restoredResponse.authorization, "Bearer access-1");
+  assert.equal(restoredResponse.sessionId, JSON.parse(storage.getItem("cover-letter-studio.auth-tokens")).sessionId);
 });
 
 test("refreshes and retries the failed request with the new access token", async () => {
@@ -129,6 +132,34 @@ test("refreshes and retries the failed request with the new access token", async
   await restoredAuth.fetchWithAuth("/api/after-reload");
 
   assert.deepEqual(calls.at(-1), { url: "/api/after-reload", authorization: "Bearer access-2" });
+});
+
+test("uses the same non-secret session id for heartbeat and refresh requests", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const auth = createSessionAuth({
+    fetchImpl: async (input, init = {}) => {
+      const url = input.toString();
+      const headers = new Headers(init.headers);
+      calls.push({ url, sessionId: headers.get("X-Client-Session-Id") });
+      if (url === "/api/auth/refresh") {
+        return createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" });
+      }
+      if (url === "/api/session/heartbeat") return createResponse(401);
+      return headers.get("Authorization") === "Bearer access-2" ? createResponse(200) : createResponse(401);
+    },
+    storage,
+    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    logger: createLogger()
+  });
+
+  await auth.fetchWithAuth("/api/private");
+
+  const sessionRequests = calls.filter(({ url }) => url === "/api/session/heartbeat" || url === "/api/auth/refresh");
+  assert.equal(sessionRequests.length, 2);
+  assert.match(sessionRequests[0].sessionId || "", /^[a-zA-Z0-9_-]{8,64}$/);
+  assert.equal(sessionRequests[1].sessionId, sessionRequests[0].sessionId);
+  assert.equal(JSON.parse(storage.getItem("cover-letter-studio.auth-tokens")).sessionId, sessionRequests[0].sessionId);
 });
 
 test("reuses a still-valid access token after a request returns unauthorized", async () => {

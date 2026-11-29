@@ -10,11 +10,26 @@
     let jwtRefreshToken = null;
     let refreshPromise = null;
 
+    let clientSessionId = null;
+
+    function createClientSessionId() {
+      if (typeof globalThis.crypto?.randomUUID === "function") {
+        return globalThis.crypto.randomUUID();
+      }
+      return "session-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    }
+
+    function sessionHeaders(headers = new Headers()) {
+      const requestHeaders = new Headers(headers);
+      requestHeaders.set("X-Client-Session-Id", clientSessionId);
+      return requestHeaders;
+    }
+
     function storeTokens(accessToken, refreshToken) {
       jwtAccessToken = accessToken;
       jwtRefreshToken = refreshToken;
       try {
-        storage?.setItem(STORAGE_KEY, JSON.stringify({ accessToken, refreshToken }));
+        storage?.setItem(STORAGE_KEY, JSON.stringify({ accessToken, refreshToken, sessionId: clientSessionId }));
       } catch {
         // Keep the in-memory tokens if browser storage is unavailable.
       }
@@ -35,15 +50,21 @@
       if (savedTokens?.accessToken && savedTokens?.refreshToken) {
         jwtAccessToken = savedTokens.accessToken;
         jwtRefreshToken = savedTokens.refreshToken;
+        if (typeof savedTokens.sessionId === "string" && /^[a-zA-Z0-9_-]{8,64}$/.test(savedTokens.sessionId)) {
+          clientSessionId = savedTokens.sessionId;
+        }
       }
     } catch {
       clearTokens();
     }
 
+    clientSessionId ||= createClientSessionId();
+
     const urlParams = new URLSearchParams(location?.search || "");
     const accessTokenFromUrl = urlParams.get("access_token");
     const refreshTokenFromUrl = urlParams.get("refresh_token");
     if (accessTokenFromUrl && refreshTokenFromUrl) {
+      clientSessionId = createClientSessionId();
       storeTokens(accessTokenFromUrl, refreshTokenFromUrl);
       replaceUrl?.(location.pathname);
     }
@@ -53,6 +74,7 @@
       const isRequest = typeof Request !== "undefined" && input instanceof Request;
       const headers = new Headers(isRequest ? input.headers : init.headers || {});
       headers.set("Authorization", "Bearer " + token);
+      headers.set("X-Client-Session-Id", clientSessionId);
       if (isRequest) {
         return [new Request(input.clone(), { ...init, headers })];
       }
@@ -63,7 +85,7 @@
       if (refreshPromise) return refreshPromise;
       refreshPromise = (async () => {
         try {
-          const headers = new Headers();
+          const headers = sessionHeaders();
           if (jwtRefreshToken) headers.set("Authorization", "Bearer " + jwtRefreshToken);
           const refreshResponse = await fetchImpl("/api/auth/refresh", { method: "POST", headers });
           if (!refreshResponse.ok) {
@@ -109,7 +131,7 @@
       }
 
       if (!isHeartbeatRequest) {
-        const headers = new Headers();
+        const headers = sessionHeaders();
         if (jwtAccessToken) headers.set("Authorization", "Bearer " + jwtAccessToken);
         const heartbeat = await fetchImpl("/api/session/heartbeat", {
           cache: "no-store",

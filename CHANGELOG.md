@@ -2,6 +2,12 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.35] - 2026-11-29
+
+### Changed
+- Token check and refresh activity entries now identify their browser session and include millisecond timestamps
+- Applied-jobs PDF exports limit company names to 20 characters, including the truncation ellipsis
+
 ## [v3.3.34] - 2026-11-29
 
 ### Fixed

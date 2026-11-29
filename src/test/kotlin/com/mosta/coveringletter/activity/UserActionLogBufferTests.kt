@@ -26,6 +26,15 @@ class UserActionLogBufferTests {
 	}
 
 	@Test
+	fun `records millisecond precision for event ordering`() {
+		val buffer = UserActionLogBuffer()
+
+		buffer.record("token check")
+
+		assertTrue(buffer.latest().single().time.matches(Regex("\\d{2}:\\d{2}:\\d{2}\\.\\d{3}")))
+	}
+
+	@Test
 	fun `keeps action entries separate for each account`() {
 		val buffer = UserActionLogBuffer()
 		buffer.withAccount("Alice@example.com") { buffer.record("Alice action") }

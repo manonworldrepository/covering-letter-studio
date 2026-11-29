@@ -164,9 +164,9 @@ class AppliedJobsPdfGeneratorTests {
 
         Loader.loadPDF(pdf).use { document ->
             val text = PDFTextStripper().getText(document)
-            assertTrue(text.contains("A".repeat(22) + "..."), "Company name should be limited to 25 characters including ellipsis")
+            assertTrue(text.contains("A".repeat(17) + "..."), "Company name should be limited to 20 characters including ellipsis")
             assertTrue(text.contains("B".repeat(17) + "..."), "Job title should be limited to 20 characters including ellipsis")
-            assertFalse(text.contains("A".repeat(23)), "Truncated company name should not exceed 25 characters")
+            assertFalse(text.contains("A".repeat(18)), "Truncated company name should not exceed 20 characters")
             assertFalse(text.contains("B".repeat(18)), "Truncated job title should not exceed 20 characters")
         }
     }
