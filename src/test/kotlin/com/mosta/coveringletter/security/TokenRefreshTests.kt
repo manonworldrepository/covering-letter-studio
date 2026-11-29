@@ -124,6 +124,9 @@ class TokenRefreshTests {
 
         controller.refreshTokens(exchange).block()
 
+        assertEquals(HttpStatus.OK, exchange.response.statusCode)
+        val body = exchange.response.bodyAsString.block() ?: ""
+        assertTrue(body.contains("\"status\":\"refreshed\""))
         val logs = userActions.latest("test@example.com")
         assertTrue(logs.any { it.action.contains("Token refresh attempted") })
         assertTrue(logs.any { it.action.contains("Token refreshed successfully") })

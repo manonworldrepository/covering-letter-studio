@@ -122,7 +122,6 @@ class UserController(
                 val response = exchange.response
                 response.statusCode = HttpStatus.OK
                 response.headers.contentType = MediaType.APPLICATION_JSON
-                userActions.record("Token refreshed successfully", email)
                 // Return tokens in response body for client-side storage - properly escape for JSON
                 val escapedAccessToken = newAccessToken.replace("\\", "\\\\").replace("\"", "\\\"")
                 val escapedRefreshToken = newRefreshToken.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -133,6 +132,7 @@ class UserController(
                         )
                     )
                 )
+                    .doOnSuccess { userActions.record("Token refreshed successfully", email) }
                     .thenReturn(Unit)
             }
             .switchIfEmpty(Mono.defer {

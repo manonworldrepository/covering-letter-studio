@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.33] - 2026-11-29
+
+### Fixed
+- Restored idle sessions by persisting tab-scoped tokens and retrying requests after refresh
+
 ## [v3.3.32] - 2026-11-29
 
 ### Changed
