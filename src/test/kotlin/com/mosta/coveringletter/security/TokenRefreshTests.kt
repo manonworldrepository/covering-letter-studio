@@ -115,7 +115,7 @@ class TokenRefreshTests {
     }
 
     @Test
-    fun `refreshTokens logs success message on valid refresh`() {
+    fun `refreshTokens returns refreshed status for the logging aspect`() {
         val refreshToken = jwtService.generateRefreshToken("test@example.com")
         val request = MockServerHttpRequest.post("/api/auth/refresh")
             .cookie(HttpCookie(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, refreshToken))
@@ -127,13 +127,10 @@ class TokenRefreshTests {
         assertEquals(HttpStatus.OK, exchange.response.statusCode)
         val body = exchange.response.bodyAsString.block() ?: ""
         assertTrue(body.contains("\"status\":\"refreshed\""))
-        val logs = userActions.latest("test@example.com")
-        assertTrue(logs.any { it.action.contains("Token refresh attempted") })
-        assertTrue(logs.any { it.action.contains("Token refreshed successfully") })
     }
 
     @Test
-    fun `refreshTokens logs failure message on expired token`() {
+    fun `refreshTokens returns unauthorized for an expired token`() {
         val request = MockServerHttpRequest.post("/api/auth/refresh")
             .cookie(HttpCookie(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, "invalid.token.here"))
             .build()
@@ -141,7 +138,6 @@ class TokenRefreshTests {
 
         controller.refreshTokens(exchange).block()
 
-        val logs = userActions.latest()
-        assertTrue(logs.any { it.action.contains("Token refresh failed") })
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.response.statusCode)
     }
 }

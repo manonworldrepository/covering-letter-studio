@@ -1038,8 +1038,6 @@
       }
     }
 
-    const attemptRefresh = () => sessionAuth.attemptRefresh();
-
     async function requestJson(url, options = {}) {
       const response = await fetch(url, { cache: "no-store", credentials: "same-origin", ...options });
       if (!response.ok) {
@@ -1669,10 +1667,6 @@
         document.querySelector("#log-state").textContent = "Unavailable";
         if (error.status === 401) {
           logsPollingPaused = true;
-          if (await attemptRefresh()) {
-            logsPollingPaused = false;
-            window.setTimeout(refreshLogs, 0);
-          }
         }
       } finally {
         logsRequestInProgress = false;
@@ -1697,9 +1691,6 @@
       } catch (error) {
         button.disabled = false;
         document.querySelector("#log-state").textContent = "Unavailable";
-        if (error.status === 401 && await attemptRefresh()) {
-          window.setTimeout(clearLogs, 0);
-        }
       } finally {
         logsPollingPaused = false;
       }
@@ -3486,8 +3477,7 @@
       fetch("/api/session/heartbeat", { cache: "no-store", credentials: "same-origin" })
         .then((response) => {
           if (!response.ok) {
-            console.log("[Session] Heartbeat failed (" + response.status + "), trying silent refresh...");
-            attemptRefresh();
+            console.log("[Session] Heartbeat failed (" + response.status + ") after session authentication retry");
           }
         })
         .catch((err) => {
@@ -3501,7 +3491,7 @@
         sessionTabWasHidden = true;
       } else if (sessionTabWasHidden) {
         sessionTabWasHidden = false;
-        attemptRefresh();
+        checkSession();
       }
     });
 

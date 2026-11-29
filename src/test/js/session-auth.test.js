@@ -33,6 +33,31 @@ test("main page loads and installs the session-auth helper", () => {
   assert.match(html, /window\.fetch = sessionAuth\.fetchWithAuth;/);
 });
 
+test("returning to a visible tab checks the current session instead of refreshing unconditionally", () => {
+  const html = readFileSync(path.resolve(__dirname, "../../main/resources/static/index.html"), "utf8");
+  const visibilityHandler = html.match(/document\.addEventListener\("visibilitychange", \(\) => \{[\s\S]*?\n    \}\);/)?.[0];
+
+  assert.ok(visibilityHandler);
+  assert.match(visibilityHandler, /checkSession\(\)/);
+  assert.doesNotMatch(visibilityHandler, /attemptRefresh\(\)/);
+});
+
+test("heartbeat handling relies on the shared 401 refresh-and-retry path", () => {
+  const html = readFileSync(path.resolve(__dirname, "../../main/resources/static/index.html"), "utf8");
+  const heartbeatCheck = html.match(/function checkSession\(\) \{[\s\S]*?\n    \}/)?.[0];
+
+  assert.ok(heartbeatCheck);
+  assert.doesNotMatch(heartbeatCheck, /attemptRefresh\(\)/);
+});
+
+test("activity log polling does not trigger a separate token refresh", () => {
+  const html = readFileSync(path.resolve(__dirname, "../../main/resources/static/index.html"), "utf8");
+  const logHandlers = html.slice(html.indexOf("async function refreshLogs()"), html.indexOf("async function recordUserAction"));
+
+  assert.ok(logHandlers.length > 0);
+  assert.doesNotMatch(logHandlers, /attemptRefresh\(\)/);
+});
+
 test("stores login tokens for the tab session and restores them after reload", async () => {
   const storage = createStorage();
   let cleanedUrl;
@@ -87,6 +112,7 @@ test("refreshes and retries the failed request with the new access token", async
   assert.equal(response.status, 200);
   assert.deepEqual(calls, [
     { url: "/api/private", authorization: "Bearer access-1" },
+    { url: "/api/session/heartbeat", authorization: "Bearer access-1" },
     { url: "/api/auth/refresh", authorization: "Bearer refresh-1" },
     { url: "/api/private", authorization: "Bearer access-2" }
   ]);
@@ -103,6 +129,37 @@ test("refreshes and retries the failed request with the new access token", async
   await restoredAuth.fetchWithAuth("/api/after-reload");
 
   assert.deepEqual(calls.at(-1), { url: "/api/after-reload", authorization: "Bearer access-2" });
+});
+
+test("reuses a still-valid access token after a request returns unauthorized", async () => {
+  const calls = [];
+  let refreshCount = 0;
+  const auth = createSessionAuth({
+    fetchImpl: async (input, init = {}) => {
+      const url = input.toString();
+      const authorization = new Headers(init.headers).get("Authorization");
+      calls.push({ url, authorization });
+      if (url === "/api/session/heartbeat") return createResponse(200);
+      if (url === "/api/auth/refresh") {
+        refreshCount += 1;
+        return createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" });
+      }
+      return createResponse(401);
+    },
+    storage: createStorage(),
+    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    logger: createLogger()
+  });
+
+  const response = await auth.fetchWithAuth("/api/private");
+
+  assert.equal(response.status, 401);
+  assert.equal(refreshCount, 0);
+  assert.deepEqual(calls, [
+    { url: "/api/private", authorization: "Bearer access-1" },
+    { url: "/api/session/heartbeat", authorization: "Bearer access-1" },
+    { url: "/api/private", authorization: "Bearer access-1" }
+  ]);
 });
 
 test("concurrent expired requests share one refresh and each retry", async () => {

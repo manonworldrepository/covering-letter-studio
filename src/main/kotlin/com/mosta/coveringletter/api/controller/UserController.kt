@@ -117,7 +117,6 @@ class UserController(
             .filter(allowedEmails::allows)
             .map { email -> email to jwtService.generateRefreshToken(email) }
             .flatMap { (email, newRefreshToken) ->
-                userActions.record("Token refresh attempted", email)
                 val newAccessToken = jwtService.generateAccessToken(email)
                 val response = exchange.response
                 response.statusCode = HttpStatus.OK
@@ -131,19 +130,12 @@ class UserController(
                             """{"status":"refreshed","access_token":"$escapedAccessToken","refresh_token":"$escapedRefreshToken"}""".toByteArray()
                         )
                     )
-                )
-                    .doOnSuccess { userActions.record("Token refreshed successfully", email) }
-                    .thenReturn(Unit)
+                ).thenReturn(Unit)
             }
             .switchIfEmpty(Mono.defer {
-                unauthorizedResponseWithLog(exchange).thenReturn(Unit)
+                unauthorizedResponse(exchange).thenReturn(Unit)
             })
             .then()
-    }
-
-    private fun unauthorizedResponseWithLog(exchange: ServerWebExchange): Mono<Void> {
-        userActions.record("Token refresh failed: refresh token expired")
-        return unauthorizedResponse(exchange)
     }
 
     @PostMapping("/api/auth/logout")

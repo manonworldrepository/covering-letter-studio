@@ -106,10 +106,7 @@ class UserControllerTests {
 		controller.refreshTokens(exchange).block()
 
 		assertEquals(HttpStatus.OK, exchange.response.statusCode)
-		assertEquals(
-			listOf("Token refresh attempted", "Token refreshed successfully"),
-			userActions.latest("test@example.com").map { it.action }
-		)
+		assertTrue(userActions.latest("test@example.com").isEmpty())
 	}
 
 	@Test
@@ -120,10 +117,7 @@ class UserControllerTests {
 		controller.refreshTokens(exchange).block()
 
 		assertEquals(HttpStatus.UNAUTHORIZED, exchange.response.statusCode)
-		assertEquals(
-			listOf("Token refresh failed: refresh token expired"),
-			userActions.latest().map { it.action }
-		)
+  assertTrue(userActions.latest().isEmpty())
 	}
 
 	@Test

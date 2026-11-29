@@ -27,6 +27,8 @@ import java.security.spec.X509EncodedKeySpec
 import java.time.Instant
 import java.util.Base64
 
+data class AccessTokenStatus(val email: String, val expired: Boolean)
+
 @Service
 class JwtService(
     @Value("\${coverletter.jwt.access-token-validity-seconds:900}")
@@ -114,6 +116,17 @@ class JwtService(
 
     fun validateAccessToken(token: String): Mono<String> =
         validateToken(token, "access")
+
+    fun inspectAccessToken(token: String): Mono<AccessTokenStatus> =
+        Mono.fromCallable {
+            val jwt = jwtDecoder.decode(token)
+            if (jwt.claims["type"] != "access") {
+                throw IllegalArgumentException("Invalid token type")
+            }
+            val expiresAt = jwt.expiresAt ?: throw IllegalArgumentException("Token expiry is missing")
+            val email = jwt.subject ?: throw IllegalArgumentException("Token subject is missing")
+            AccessTokenStatus(email, !Instant.now().isBefore(expiresAt))
+        }.onErrorResume { Mono.empty() }
 
     fun validateRefreshToken(token: String): Mono<String> =
         validateToken(token, "refresh")

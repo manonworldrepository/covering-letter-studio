@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.34] - 2026-11-29
+
+### Fixed
+- Session checks now reuse valid access tokens and refresh only after the heartbeat confirms expiry
+
 ## [v3.3.33] - 2026-11-29
 
 ### Fixed

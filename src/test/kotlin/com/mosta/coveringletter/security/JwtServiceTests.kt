@@ -45,6 +45,15 @@ class JwtServiceTests {
     }
 
     @Test
+    fun `inspectAccessToken reports a valid token without refreshing it`() {
+        val token = jwtService.generateAccessToken("test@example.com")
+
+        val status = jwtService.inspectAccessToken(token).block()
+
+        assertEquals(AccessTokenStatus("test@example.com", false), status)
+    }
+
+    @Test
     fun `validateRefreshToken returns email for valid token`() {
         val token = jwtService.generateRefreshToken("test@example.com")
         val email = jwtService.validateRefreshToken(token).block()
@@ -133,6 +142,7 @@ class JwtServiceTests {
         Thread.sleep(1500)
         val email = shortLivedService.validateAccessToken(token).block()
         assertTrue(email.isNullOrEmpty(), "Expired token should be rejected")
+        assertEquals(AccessTokenStatus("test@example.com", true), shortLivedService.inspectAccessToken(token).block())
     }
 
     @Test

@@ -99,19 +99,33 @@
       const input = args[0];
       const url = typeof Request !== "undefined" && input instanceof Request ? input.url : input.toString();
       const isRefreshRequest = url.includes("/api/auth/refresh");
+      const isHeartbeatRequest = url.includes("/api/session/heartbeat");
       const authToken = isRefreshRequest ? jwtRefreshToken : jwtAccessToken;
       const fetchArgs = authToken ? withAuthorization(args, authToken) : args;
       const response = await fetchImpl(...fetchArgs);
 
-      if (response.status !== 401 || isRefreshRequest || url.includes("/api/logs")) {
+      if (response.status !== 401 || isRefreshRequest) {
         return response;
+      }
+
+      if (!isHeartbeatRequest) {
+        const headers = new Headers();
+        if (jwtAccessToken) headers.set("Authorization", "Bearer " + jwtAccessToken);
+        const heartbeat = await fetchImpl("/api/session/heartbeat", {
+          cache: "no-store",
+          credentials: "same-origin",
+          headers
+        });
+        if (heartbeat.ok) {
+          return fetchImpl(...withAuthorization(args, jwtAccessToken));
+        }
       }
 
       if (!(await attemptRefresh())) return response;
       return fetchImpl(...withAuthorization(args, jwtAccessToken));
     }
 
-    return { attemptRefresh, clearTokens, fetchWithAuth };
+    return { clearTokens, fetchWithAuth };
   }
 
   return { createSessionAuth };
