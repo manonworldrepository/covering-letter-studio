@@ -223,7 +223,7 @@
     .applied-jobs-table .btn-clear-page { width: auto; max-width: none; flex: 0 0 auto; font-size: 12px; padding: 4px 8px; background: #fde8ec; color: #ad2938; border: 1px solid #ad2938; border-radius: 6px; cursor: pointer; font-weight: 600; }
     .applied-jobs-table .btn-clear-page:hover { background: #f9cfd6; }
     .applied-jobs-grid-toolbar { margin-bottom: 12px; }
-    .applied-jobs-table .actions-header-controls .btn-clear-all { width: 300px; max-width: 100%; flex: 0 1 300px; font: inherit; font-size: 16px; font-weight: 650; padding: 11px 12px; border-radius: 9px; }
+    .applied-jobs-grid-toolbar .btn-clear-all { width: 300px; max-width: 100%; flex: 0 1 300px; font: inherit; font-size: 16px; font-weight: 650; padding: 11px 12px; border-radius: 9px; }
     .admin-workspace-grid { display: grid; gap: 16px; }
     .admin-workspace-card { border: 1px solid #e6e8ed; border-radius: 10px; padding: 16px; }
     .admin-workspace-card h2 { margin: 0 0 12px; font-size: 17px; overflow-wrap: anywhere; }
@@ -570,6 +570,7 @@
         </div>
         <div class="actions applied-jobs-grid-toolbar">
           <button class="primary" id="applied-jobs-export-all" type="button" hidden>Export all PDF</button>
+          <button class="danger btn-clear-all" id="applied-jobs-delete-all" type="button" hidden>Delete All</button>
         </div>
         <div id="applied-jobs-table-wrap" aria-busy="false"></div>
         <div class="applied-jobs-pagination" id="applied-jobs-pagination" hidden>
@@ -2842,12 +2843,34 @@
     let appliedJobsLoadSequence = 0;
     const appliedJobsExportAllButton = document.querySelector("#applied-jobs-export-all");
     appliedJobsExportAllButton.addEventListener("click", () => downloadAppliedJobsPdf(appliedJobsExportAllButton, false));
+    const appliedJobsDeleteAllButton = document.querySelector("#applied-jobs-delete-all");
+    let appliedJobsRemovableJobs = [];
     let appliedJobsActiveQueryParams = new URLSearchParams();
     let pendingAdminDocumentDelete = null;
     const confirmClearAllModal = document.querySelector("#confirm-clear-all-modal");
     const confirmClearAllYes = document.querySelector("#confirm-clear-all-yes");
     const confirmClearAllNo = document.querySelector("#confirm-clear-all-no");
     let pendingClearAllJobIds = [];
+
+    appliedJobsDeleteAllButton.addEventListener("click", () => {
+      const search = appliedJobsSearch.value.trim();
+      const dateMode = appliedJobsDateMode.value;
+      const hasDateFilter = (dateMode === "single" && appliedJobsDateFrom.value) ||
+                           (dateMode === "range" && (appliedJobsDateRangeFrom.value || appliedJobsDateRangeTo.value));
+      const isFiltered = search || hasDateFilter;
+      const count = appliedJobsRemovableJobs.length;
+      pendingClearAllJobIds = appliedJobsRemovableJobs.map((job) => job.id);
+      if (isFiltered) {
+        document.querySelector("#confirm-clear-all-title").textContent = "Delete filtered jobs";
+        document.querySelector("#confirm-clear-all-message").textContent =
+          `Delete the ${count} job${count === 1 ? '' : 's'} you can remove from the filtered results? Shared legacy entries will be removed for everyone.`;
+      } else {
+        document.querySelector("#confirm-clear-all-title").textContent = "Delete all removable jobs";
+        document.querySelector("#confirm-clear-all-message").textContent =
+          `Delete all ${count} jobs you can remove? Other users' private jobs will not be affected.`;
+      }
+      confirmClearAllModal.hidden = false;
+    });
 
     confirmClearAllNo.addEventListener("click", () => {
       confirmClearAllModal.hidden = true;
@@ -3150,15 +3173,18 @@
         appliedJobsActiveQueryParams = new URLSearchParams(params);
         updateAppliedJobsExportLabel();
         appliedJobsExportAllButton.hidden = jobs.length === 0;
+        appliedJobsDeleteAllButton.hidden = true;
         appliedJobsTableWrap.replaceChildren();
         if (jobs.length === 0) {
+          appliedJobsRemovableJobs = [];
           appliedJobsPageCount = 0;
           appliedJobsPagination.hidden = true;
           appliedJobsEmpty.hidden = false;
           return;
         }
         appliedJobsEmpty.hidden = true;
-        const removableJobs = getRemovableAppliedJobs(jobs);
+        appliedJobsRemovableJobs = getRemovableAppliedJobs(jobs);
+        appliedJobsDeleteAllButton.hidden = appliedJobsRemovableJobs.length === 0;
         const page = AppliedJobsPagination.getPage(jobs, appliedJobsCurrentPage, appliedJobsPageSize);
         const pageRemovableJobs = getRemovableAppliedJobs(page.items);
         appliedJobsCurrentPage = page.page;
@@ -3207,34 +3233,8 @@
             `Delete the ${count} job${count === 1 ? '' : 's'} you can remove from this page? Other pages and other users' private jobs will not be affected. Shared legacy entries will be removed for everyone.`;
           confirmClearAllModal.hidden = false;
         });
-        const clearAllBtn = document.createElement("button");
-        clearAllBtn.className = "btn-clear-all";
-        clearAllBtn.type = "button";
-        clearAllBtn.textContent = "Delete All";
-        clearAllBtn.setAttribute("aria-label", "Delete all removable applied jobs");
-        clearAllBtn.addEventListener("click", () => {
-          const search = appliedJobsSearch.value.trim();
-          const dateMode = appliedJobsDateMode.value;
-          const hasDateFilter = (dateMode === "single" && appliedJobsDateFrom.value) ||
-                               (dateMode === "range" && (appliedJobsDateRangeFrom.value || appliedJobsDateRangeTo.value));
-          const isFiltered = search || hasDateFilter;
-          const count = removableJobs.length;
-          pendingClearAllJobIds = removableJobs.map((job) => job.id);
-          if (isFiltered) {
-            document.querySelector("#confirm-clear-all-title").textContent = "Delete filtered jobs";
-            document.querySelector("#confirm-clear-all-message").textContent =
-              `Delete the ${count} job${count === 1 ? '' : 's'} you can remove from the filtered results? Shared legacy entries will be removed for everyone.`;
-          } else {
-            document.querySelector("#confirm-clear-all-title").textContent = "Delete all removable jobs";
-            document.querySelector("#confirm-clear-all-message").textContent =
-              `Delete all ${count} jobs you can remove? Other users' private jobs will not be affected.`;
-          }
-          confirmClearAllModal.hidden = false;
-        });
-        clearAllBtn.hidden = removableJobs.length === 0;
         actionsHeaderControls.appendChild(exportPageBtn);
         actionsHeaderControls.appendChild(deletePageBtn);
-        actionsHeaderControls.appendChild(clearAllBtn);
         actionsHeaderDiv.appendChild(actionsHeaderControls);
         actionsTh.appendChild(actionsHeaderDiv);
         headerRow.appendChild(actionsTh);

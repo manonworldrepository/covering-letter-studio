@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.32] - 2026-11-29
+
+### Changed
+- Applied-jobs Delete All now sits beside the all/filtered PDF export above the grid
+
 ## [v3.3.31] - 2026-11-29
 
 ### Changed

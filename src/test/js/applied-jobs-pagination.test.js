@@ -133,6 +133,8 @@ test("only applied-job owners and shared rows show the remove action", () => {
 });
 
 test("Delete All is available for owned and shared jobs, including in the admin grid", () => {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
   const script = getInlineApplicationScript();
   const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
   const removableJobsSource = script.match(/function getRemovableAppliedJobs\(jobs\) \{[\s\S]*?\n    \}/)?.[0];
@@ -153,9 +155,10 @@ test("Delete All is available for owned and shared jobs, including in the admin 
   assert.deepEqual(getRemovableJobs(jobs, "admin@example.com"), [
     { id: "shared", ownerEmail: "Shared legacy data", shared: true }
   ]);
-  assert.match(script, /actionsHeaderControls\.appendChild\(clearAllBtn\);/);
+  assert.match(script, /appliedJobsRemovableJobs = getRemovableAppliedJobs\(jobs\);/);
+  assert.match(script, /appliedJobsDeleteAllButton\.addEventListener\("click"/);
   assert.match(script, /params\.append\("ids", id\)/);
-  assert.match(script, /clearAllBtn\.textContent = "Delete All";/);
+  assert.match(html, /id="applied-jobs-export-all"[^>]*hidden>Export all PDF<\/button>\s*<button class="danger btn-clear-all" id="applied-jobs-delete-all" type="button" hidden>Delete All<\/button>/);
 });
 
 test("Delete page targets only deletable jobs from the displayed page", () => {
@@ -184,18 +187,18 @@ test("Delete page targets only deletable jobs from the displayed page", () => {
   assert.match(script, /deletePageBtn\.hidden = pageRemovableJobs\.length === 0;/);
 });
 
-test("applied-jobs keeps the large all-or-filtered export above the grid and page export beside Delete All", () => {
+test("applied-jobs keeps Export all and Delete All above the grid while page actions stay in the grid", () => {
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
   const html = readFileSync(htmlPath, "utf8");
   const script = getInlineApplicationScript();
   const urlBuilderSource = script.match(/function buildAppliedJobsPdfUrl\(currentPageOnly\) \{[\s\S]*?\n    \}/)?.[0];
 
-  assert.match(html, /<button class="primary" id="applied-jobs-export-all" type="button" hidden>Export all PDF<\/button>/);
+  assert.match(html, /<button class="primary" id="applied-jobs-export-all" type="button" hidden>Export all PDF<\/button>\s*<button class="danger btn-clear-all" id="applied-jobs-delete-all" type="button" hidden>Delete All<\/button>/);
   assert.ok(html.indexOf('class="applied-jobs-grid-toolbar"') < html.indexOf('id="applied-jobs-table-wrap"'));
-  assert.match(html, /\.applied-jobs-table \.actions-header-controls \.btn-clear-all \{[^}]*width: 300px[^}]*font-size: 16px[^}]*padding: 11px 12px/);
+  assert.match(html, /\.applied-jobs-grid-toolbar \.btn-clear-all \{[^}]*width: 300px[^}]*font-size: 16px[^}]*padding: 11px 12px/);
   assert.match(script, /appliedJobsExportAllButton\.textContent = filtered \? "Export filtered PDF" : "Export all PDF";/);
   assert.match(script, /actionsHeaderControls\.appendChild\(exportPageBtn\);/);
-  assert.match(script, /actionsHeaderControls\.appendChild\(clearAllBtn\);/);
+  assert.doesNotMatch(script, /actionsHeaderControls\.appendChild\(clearAllBtn\);/);
   assert.doesNotMatch(script, /actionsHeaderControls\.appendChild\(exportAllBtn\);/);
   assert.match(script, /a\.download = currentPageOnly[\s\S]*applied-jobs-page\.pdf[\s\S]*applied-jobs-filtered\.pdf[\s\S]*applied-jobs-all\.pdf/);
   assert.ok(urlBuilderSource, "expected a shared applied-jobs PDF URL builder");
