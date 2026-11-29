@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.30] - 2026-11-29
+
+### Fixed
+- Tailored resumes now include supporting-document certifications only when the subject, issuing organization, and completion year are clear, and remove certificate IDs and OCR artifacts
+
 ## [v3.3.29] - 2026-11-28
 
 ### Added

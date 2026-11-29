@@ -45,7 +45,11 @@ class ResumeTailoringServiceTests {
 		resumeStore.saveBytes("resume.pdf", pdfGenerator.create("John Doe. Software engineer."))
 		supportingDocumentStore.saveBytes(
 			"certificates.pdf",
-			pdfGenerator.create("Built agentic workflows for customers.\nSpring Professional Developer")
+			pdfGenerator.create(
+				"Built agentic workflows for customers.\n" +
+					"has successfully completed the following certification:\n" +
+					"Spring Professional Developer\nIssuer: VMware\nYear of completion: 2025"
+			)
 		)
 		supportingDocumentStore.select(setOf(supportingDocumentStore.list().single().id))
 
@@ -56,7 +60,7 @@ class ResumeTailoringServiceTests {
 		assertTrue(mockGenerator.lastSupportingDocuments.contains("agentic workflows"))
 		assertTrue(mockGenerator.lastSupportingDocuments.contains("Spring Professional Developer"))
 		assertTrue(result?.resume?.contains("CERTIFICATIONS") == true)
-		assertTrue(result?.resume?.contains("Spring Professional Developer") == true)
+		assertTrue(result?.resume?.contains("Spring Professional Developer (VMware, 2025)") == true)
 		assertFalse(result?.resume?.contains("certificates.pdf") == true)
 	}
 

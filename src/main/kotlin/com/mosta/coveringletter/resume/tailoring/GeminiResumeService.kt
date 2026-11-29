@@ -46,13 +46,15 @@ class GeminiResumeService(
 			documents. Highlight measurable impact and before-and-after outcomes when the documents
 			provide evidence. Never invent or estimate metrics, experience, skills, qualifications,
 			employers, dates, or outcomes; do not imply an impact that the source documents do not
-			establish. List every certification and professional credential found in the resume or
-			supporting documents in a dedicated CERTIFICATIONS section, even when a credential is not
-			directly relevant to the job. Preserve each credential's official name and include its issuer,
-			date, or status when provided. Do not include certificate IDs, serial numbers, completion
-			boilerplate such as "has successfully completed", or OCR fragments. Do not omit, shorten, or
-			replace a credential with a generic skill, and do not infer certifications from skills or
-			training. Preserve accurate career details and include a concise professional summary,
+			establish. List every certification and professional credential stated in the resume in a
+			dedicated CERTIFICATIONS section, even when not directly relevant to the job. For supporting
+			documents, include a certificate only when its subject, issuing organization, and year of
+			completion are all explicitly identifiable. Format it exactly as "Subject (Issuing Organization,
+			YYYY)"; if any required detail is missing or ambiguous, omit that certificate. Include no other
+			text extracted from a supporting certificate file. Never include certificate IDs, serial
+			numbers, completion boilerplate such as "has successfully completed", or OCR fragments. Do not
+			omit, shorten, or replace a resume-listed credential with a generic skill, and do not infer
+			certifications from skills or training. Preserve accurate career details and include a concise professional summary,
 			skills, experience, education, and relevant projects where the source material supports them.
 			Identify the hiring company from the job description. Return an empty companyName if it
 			cannot be confidently identified; do not infer or invent an employer.

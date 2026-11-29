@@ -3,6 +3,7 @@ package com.mosta.coveringletter.api.controller
 import com.mosta.coveringletter.api.request.TailoredResumePdfRequest
 import com.mosta.coveringletter.pdf.ResumePdfGenerator
 import com.mosta.coveringletter.pdf.TailoredResumeFilename
+import com.mosta.coveringletter.resume.tailoring.ResumeCertificationPreserver
 import jakarta.validation.Valid
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -31,7 +32,8 @@ class ResumePdfController(
 			request.companyName,
 			request.jobTitle
 		)
-		val pdf = pdfGenerator.create(request.resume.trim())
+		val cleanedResume = ResumeCertificationPreserver.cleanGeneratedCertifications(request.resume.trim())
+		val pdf = pdfGenerator.create(cleanedResume)
 		response.headers.contentType = MediaType.APPLICATION_PDF
 		response.headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
 		return pdf
