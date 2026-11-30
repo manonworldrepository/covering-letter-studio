@@ -132,6 +132,56 @@ test("only applied-job owners and shared rows show the remove action", () => {
   assert.equal(canDeleteJob("admin@example.com", true, { shared: true, ownerEmail: "Shared legacy data" }), true);
 });
 
+test("editable applied-job status badge is a green progressing button that toggles to rejected", async () => {
+  const script = getInlineApplicationScript();
+  const statusControlSource = script.match(/function createAppliedJobStatusControl\(job, canEditJob\) \{[\s\S]*?\n    \}/)?.[0];
+
+  assert.ok(statusControlSource, "expected the applied-job status control helper");
+  assert.match(script, /tdActions\.appendChild\(createAppliedJobStatusControl\(job, canEditJob\)\);/);
+  assert.doesNotMatch(script, /btn-toggle-status/);
+  const createStatusControl = (calls) => {
+    const document = {
+      createElement: (tagName) => ({
+        tagName,
+        attributes: {},
+        listeners: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+        addEventListener(name, listener) { this.listeners[name] = listener; }
+      })
+    };
+    const fetch = async (url, options) => {
+      calls.push({ type: "fetch", url, options });
+      return { ok: true };
+    };
+    const loadAppliedJobs = async () => calls.push({ type: "load" });
+    const logger = { error: (message, error) => calls.push({ type: "error", message, error }) };
+    const create = new Function("document", "fetch", "loadAppliedJobs", "console", `${statusControlSource}\nreturn createAppliedJobStatusControl;`);
+    return create(document, fetch, loadAppliedJobs, logger);
+  };
+
+  const calls = [];
+  const create = createStatusControl(calls);
+  const job = { id: "job-1", jobTitle: "Engineer", company: "Acme" };
+  const progressing = create(job, true);
+  assert.equal(progressing.tagName, "button");
+  assert.equal(progressing.className, "status-badge progressing");
+  assert.equal(progressing.textContent, "Progressing");
+  await progressing.listeners.click();
+  assert.equal(calls[0].url, "/api/applied-jobs/job-1/status?status=REJECTED");
+  assert.equal(calls[1].type, "load");
+
+  const rejected = create({ ...job, status: "REJECTED" }, true);
+  assert.equal(rejected.tagName, "button");
+  assert.equal(rejected.className, "status-badge rejected");
+  assert.equal(rejected.textContent, "Rejected");
+  await rejected.listeners.click();
+  assert.equal(calls[2].url, "/api/applied-jobs/job-1/status?status=PROGRESSING");
+
+  const readOnly = create(job, false);
+  assert.equal(readOnly.tagName, "span");
+  assert.equal(readOnly.listeners.click, undefined);
+});
+
 test("Delete All is available for owned and shared jobs, including in the admin grid", () => {
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
   const html = readFileSync(htmlPath, "utf8");

@@ -204,14 +204,14 @@
     .applied-jobs-table .col-actions .btn-remove { color: #ba3947; border-color: #ad2938; background: #fde8ec; }
     .applied-jobs-table .col-actions .btn-remove:hover { background: #f9cfd6; }
     .applied-jobs-table .col-status { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-    .applied-jobs-table .status-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 6px; flex-shrink: 0; }
+    .applied-jobs-table .status-badge { display: inline-block; width: auto; max-width: none; flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border: 1px solid; border-radius: 6px; flex-shrink: 0; }
     .applied-jobs-table .status-badge.progressing { color: #166534; background: #dcfce7; border: 1px solid #86efac; }
     .applied-jobs-table .status-badge.rejected { color: #991b1b; background: #fde8ec; border: 1px solid #fca5a5; }
-    .applied-jobs-table .col-actions .btn-toggle-status { font-size: 12px; padding: 4px 8px; }
-    .applied-jobs-table .col-actions .btn-toggle-status.mark-rejected { color: #ba3947; border-color: #ad2938; background: #fde8ec; }
-    .applied-jobs-table .col-actions .btn-toggle-status.mark-rejected:hover { background: #f9cfd6; }
-    .applied-jobs-table .col-actions .btn-toggle-status.mark-progressing { color: #166534; border-color: #16a34a; background: #dcfce7; }
-    .applied-jobs-table .col-actions .btn-toggle-status.mark-progressing:hover { background: #bbf7d0; }
+    .applied-jobs-table .col-actions button.status-badge { font-size: 11px; padding: 3px 10px; }
+    .applied-jobs-table button.status-badge { cursor: pointer; }
+    .applied-jobs-table button.status-badge.progressing:hover { background: #bbf7d0; }
+    .applied-jobs-table button.status-badge.rejected:hover { background: #f9cfd6; }
+    .applied-jobs-table button.status-badge:focus-visible { outline: 2px solid #3158d5; outline-offset: 2px; }
     .applied-jobs-table tfoot td { padding-top: 12px; font-size: 12px; color: #59667e; }
     .applied-jobs-table .actions-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .applied-jobs-table .actions-header-controls { display: flex; align-items: center; gap: 4px; }
@@ -3069,6 +3069,29 @@
       return ownerEmail !== "" && ownerEmail === currentUserEmail.trim().toLowerCase();
     }
 
+    function createAppliedJobStatusControl(job, canEditJob) {
+      const jobStatus = job.status || "PROGRESSING";
+      const isRejected = jobStatus === "REJECTED";
+      const statusControl = document.createElement(canEditJob ? "button" : "span");
+      statusControl.className = `status-badge ${isRejected ? "rejected" : "progressing"}`;
+      statusControl.textContent = isRejected ? "Rejected" : "Progressing";
+      if (canEditJob) {
+        statusControl.type = "button";
+        const newStatus = isRejected ? "PROGRESSING" : "REJECTED";
+        statusControl.setAttribute("aria-label", `Change status to ${isRejected ? "Progressing" : "Rejected"}: ${job.jobTitle} at ${job.company}`);
+        statusControl.addEventListener("click", async () => {
+          try {
+            const response = await fetch(`/api/applied-jobs/${job.id}/status?status=${newStatus}`, { method: "PATCH", credentials: "same-origin" });
+            if (!response.ok) throw new Error(`Status update failed with HTTP ${response.status}`);
+            await loadAppliedJobs();
+          } catch (error) {
+            console.error("Failed to update job status:", error);
+          }
+        });
+      }
+      return statusControl;
+    }
+
     function getRemovableAppliedJobs(jobs) {
       return jobs.filter((job) => job.shared || ownsAppliedJob(job));
     }
@@ -3203,10 +3226,7 @@
           const canDeleteJob = job.shared || ownsAppliedJob(job);
           const tdActions = document.createElement("td");
           tdActions.className = "col-actions";
-          const statusBadge = document.createElement("span");
-          statusBadge.className = `status-badge ${jobStatus === "REJECTED" ? "rejected" : "progressing"}`;
-          statusBadge.textContent = jobStatus === "REJECTED" ? "Rejected" : "Progressing";
-          tdActions.appendChild(statusBadge);
+          tdActions.appendChild(createAppliedJobStatusControl(job, canEditJob));
           const viewBtn = document.createElement("button");
           viewBtn.className = "secondary btn-view";
           viewBtn.type = "button";
@@ -3221,24 +3241,6 @@
           exportBtn.setAttribute("aria-label", `Export ${job.jobTitle} at ${job.company} as PDF`);
           exportBtn.addEventListener("click", () => downloadSingleJobPdf(job.id, exportBtn, "Export PDF"));
           if (!currentUserIsAdmin) tdActions.appendChild(exportBtn);
-          if (canEditJob) {
-            const toggleStatusBtn = document.createElement("button");
-            const isRejected = jobStatus === "REJECTED";
-            toggleStatusBtn.className = `secondary btn-toggle-status ${isRejected ? 'mark-progressing' : 'mark-rejected'}`;
-            toggleStatusBtn.type = "button";
-            toggleStatusBtn.textContent = isRejected ? "Progressing" : "Rejected";
-            toggleStatusBtn.setAttribute("aria-label", `${isRejected ? 'Mark as progressing' : 'Mark as rejected'}: ${job.jobTitle} at ${job.company}`);
-            toggleStatusBtn.addEventListener("click", async () => {
-              try {
-                const newStatus = isRejected ? "PROGRESSING" : "REJECTED";
-                await fetch(`/api/applied-jobs/${job.id}/status?status=${newStatus}`, { method: "PATCH", credentials: "same-origin" });
-                await loadAppliedJobs();
-              } catch (error) {
-                console.error("Failed to update job status:", error);
-              }
-            });
-            tdActions.appendChild(toggleStatusBtn);
-          }
           if (canDeleteJob) {
             const removeBtn = document.createElement("button");
             removeBtn.className = "secondary btn-remove";

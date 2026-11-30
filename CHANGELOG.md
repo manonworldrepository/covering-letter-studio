@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.36] - 2026-11-30
+
+### Changed
+- Applied-job status now appears as a green/red toggle button for editable rows
+
 ## [v3.3.35] - 2026-11-29
 
 ### Changed
