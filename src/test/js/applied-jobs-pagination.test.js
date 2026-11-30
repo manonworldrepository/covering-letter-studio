@@ -132,6 +132,25 @@ test("only applied-job owners and shared rows show the remove action", () => {
   assert.equal(canDeleteJob("admin@example.com", true, { shared: true, ownerEmail: "Shared legacy data" }), true);
 });
 
+test("admins can toggle their own job statuses while other accounts and shared jobs stay read-only", () => {
+  const script = getInlineApplicationScript();
+  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
+  const permissionSource = script.match(/function canEditAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
+
+  assert.ok(permissionSource, "expected a status-edit permission helper");
+  assert.match(script, /const canEditJob = canEditAppliedJob\(job\);/);
+  assert.doesNotMatch(script, /const canEditJob = !currentUserIsAdmin/);
+  const canEditJob = new Function(
+    "currentUserEmail",
+    "job",
+    `${ownershipSource}\n${permissionSource}\nreturn canEditAppliedJob(job);`
+  );
+
+  assert.equal(canEditJob("admin@example.com", { shared: false, ownerEmail: "admin@example.com" }), true);
+  assert.equal(canEditJob("admin@example.com", { shared: false, ownerEmail: "user@example.com" }), false);
+  assert.equal(canEditJob("admin@example.com", { shared: true, ownerEmail: "Shared legacy data" }), false);
+});
+
 test("editable applied-job status badge is a green progressing button that toggles to rejected", async () => {
   const script = getInlineApplicationScript();
   const statusControlSource = script.match(/function createAppliedJobStatusControl\(job, canEditJob\) \{[\s\S]*?\n    \}/)?.[0];

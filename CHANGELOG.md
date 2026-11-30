@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.37] - 2026-11-30
+
+### Fixed
+- Administrators can toggle statuses on their own applied jobs; other accounts' and shared jobs remain read-only
+
 ## [v3.3.36] - 2026-11-30
 
 ### Changed

@@ -3069,6 +3069,10 @@
       return ownerEmail !== "" && ownerEmail === currentUserEmail.trim().toLowerCase();
     }
 
+    function canEditAppliedJob(job) {
+      return !job.shared && ownsAppliedJob(job);
+    }
+
     function createAppliedJobStatusControl(job, canEditJob) {
       const jobStatus = job.status || "PROGRESSING";
       const isRejected = jobStatus === "REJECTED";
@@ -3222,7 +3226,7 @@
           tdDate.textContent = dateStr;
           tr.appendChild(tdDate);
           const jobStatus = job.status || "PROGRESSING";
-          const canEditJob = !currentUserIsAdmin && !job.shared && ownsAppliedJob(job);
+          const canEditJob = canEditAppliedJob(job);
           const canDeleteJob = job.shared || ownsAppliedJob(job);
           const tdActions = document.createElement("td");
           tdActions.className = "col-actions";
