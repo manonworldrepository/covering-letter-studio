@@ -1,9 +1,14 @@
 package com.mosta.coveringletter.persistence
 
+import com.mosta.coveringletter.api.controller.LoginSetupController
+import com.mosta.coveringletter.settings.AllowedEmailsService
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.mock.http.server.reactive.MockServerHttpResponse
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
@@ -15,6 +20,43 @@ import java.util.zip.ZipOutputStream
 class CloudStorageSyncServiceTests {
 	@TempDir
 	lateinit var temporaryDirectory: Path
+
+	@Test
+	fun `startup restores saved allowed emails before the login route is served`() {
+		val dataDirectory = temporaryDirectory.resolve("data")
+		val archiveClient = FakeArchiveClient(
+			CloudStorageArchive(
+				archive(".account-access" to "ALLOWED_EMAILS=owner@example.com\nADMIN_EMAILS=owner@example.com"),
+				7
+			)
+		)
+		val syncService = CloudStorageSyncService(dataDirectory.toString(), archiveClient)
+		val allowedEmails = AllowedEmailsService("").also { it.envFile = dataDirectory.resolve(".env") }
+		val loginController = LoginSetupController(allowedEmails)
+
+		assertFalse(syncService.isRunning)
+		assertEquals(Int.MIN_VALUE, syncService.phase)
+		syncService.start()
+
+		assertTrue(syncService.isRunning)
+		assertTrue(allowedEmails.allows("owner@example.com"))
+		assertEquals("login.html", loginController.loginPage(MockServerHttpResponse()).filename)
+	}
+
+	@Test
+	fun `startup does not mark service running when cloud restore fails`() {
+		val archiveClient = object : CloudStorageArchiveClient {
+			override val enabled: Boolean = true
+
+			override fun downloadArchive(): CloudStorageArchive? = throw IllegalStateException("Cloud Storage unavailable")
+
+			override fun uploadArchive(bytes: ByteArray, expectedGeneration: Long?): Long = 1
+		}
+		val syncService = CloudStorageSyncService(temporaryDirectory.resolve("data").toString(), archiveClient)
+
+		assertThrows(IllegalStateException::class.java) { syncService.start() }
+		assertFalse(syncService.isRunning)
+	}
 
 	@Test
 	fun `stale shutdown archive cannot overwrite a newer cloud generation`() {

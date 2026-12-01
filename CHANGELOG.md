@@ -2,6 +2,14 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.38] - 2026-12-01
+
+### Changed
+- Cloud Storage shutdown failures now use centralized aspect logging; the migration CLI uses its exit status to indicate success
+
+### Fixed
+- Cloud Run restores saved account access before accepting requests, preventing first-run setup from appearing during a cold start
+
 ## [v3.3.37] - 2026-11-30
 
 ### Fixed

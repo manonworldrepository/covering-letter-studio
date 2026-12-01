@@ -1,7 +1,7 @@
 package com.mosta.coveringletter.persistence
 
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.context.SmartLifecycle
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
@@ -24,29 +24,33 @@ import java.util.zip.ZipOutputStream
 class CloudStorageSyncService(
 	@Value("\${coverletter.storage.directory:.data}") private val storageDirectory: String,
 	private val archiveClient: CloudStorageArchiveClient
-) {
+) : SmartLifecycle {
 
 	private val dataDir = File(storageDirectory).absoluteFile
 	private var generationAtStartup: Long? = null
+	@Volatile private var running = false
 
-	@EventListener
-	fun onReady(event: ApplicationReadyEvent) {
-		if (!archiveClient.enabled) return
-		try {
-			downloadFromGcs()
-		} catch (e: Exception) {
-			println("CloudStorageSyncService: download failed or no data found: ${e.message}")
-		}
+	// Restore persistent state before the web server starts accepting requests.
+	override fun start() {
+		if (running) return
+		if (archiveClient.enabled) downloadFromGcs()
+		running = true
 	}
+
+	override fun stop() {
+		running = false
+	}
+
+	override fun isRunning(): Boolean = running
+
+	override fun isAutoStartup(): Boolean = true
+
+	override fun getPhase(): Int = Int.MIN_VALUE
 
 	@EventListener
 	fun onShutdown(event: ContextClosedEvent) {
-		if (!archiveClient.enabled) return
-		try {
-			uploadToGcs()
-		} catch (e: Exception) {
-			println("CloudStorageSyncService: upload failed: ${e.message}")
-		}
+		if (!archiveClient.enabled || !running) return
+		uploadToGcs()
 	}
 
 	internal fun downloadFromGcs() {

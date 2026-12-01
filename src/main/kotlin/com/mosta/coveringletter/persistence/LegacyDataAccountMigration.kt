@@ -63,6 +63,5 @@ object LegacyDataAccountMigrationCli {
 	fun main(args: Array<String>) {
 		require(args.size == 2) { "Expected arguments: <data-backup.zip> <owner-email>." }
 		LegacyDataAccountMigration().duplicateLegacyData(Path.of(args[0]), args[1])
-		println("Duplicated shared legacy data into the requested account workspace.")
 	}
 }
