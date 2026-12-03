@@ -31,7 +31,7 @@ class LoginSuccessHandlerTests {
 	}
 
 	@Test
-	fun `sets JWT cookies and redirects for allowed email`() {
+	fun `sets secure cookies and redirects without exposing tokens in the URL`() {
 		val exchange = createExchange("/login/oauth2/code/google")
 		val authentication = MockAuthentication("person@gmail.com")
 
@@ -39,10 +39,19 @@ class LoginSuccessHandlerTests {
 
 		assertEquals(HttpStatus.FOUND, exchange.exchange.response.statusCode)
 		assertEquals("/", exchange.exchange.response.headers.location?.path)
+		assertEquals(null, exchange.exchange.response.headers.location?.query)
+		assertEquals("no-store", exchange.exchange.response.headers.cacheControl)
+		val accessCookie = exchange.exchange.response.cookies[JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE]?.firstOrNull()
+		val refreshCookie = exchange.exchange.response.cookies[JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE]?.firstOrNull()
+		assertTrue(accessCookie?.isHttpOnly == true)
+		assertTrue(accessCookie?.isSecure == true)
+		assertEquals("Lax", accessCookie?.sameSite)
+		assertTrue(refreshCookie?.isHttpOnly == true)
+		assertTrue(refreshCookie?.isSecure == true)
 	}
 
 	@Test
-	fun `sets JWT cookies and redirects case insensitive`() {
+	fun `sets secure cookies and redirects case insensitive`() {
 		val exchange = createExchange("/login/oauth2/code/google")
 		val authentication = MockAuthentication("PERSON@GMAIL.COM")
 
@@ -50,6 +59,7 @@ class LoginSuccessHandlerTests {
 
 		assertEquals(HttpStatus.FOUND, exchange.exchange.response.statusCode)
 		assertEquals("/", exchange.exchange.response.headers.location?.path)
+		assertTrue(exchange.exchange.response.cookies[JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE]?.firstOrNull()?.isHttpOnly == true)
 	}
 
 	@Test
@@ -89,18 +99,18 @@ class LoginSuccessHandlerTests {
 	}
 
 	@Test
-	fun `records session refresh action log`() {
-		val exchange = createExchange("/login/oauth2/code/google?refresh=true")
+	fun `records successful Google sign in`() {
+		val exchange = createExchange("/login/oauth2/code/google")
 		val authentication = MockAuthentication("person@gmail.com")
 
 		handler.onAuthenticationSuccess(exchange, authentication).block()
 
 		val logs = userActions.latest("person@gmail.com")
-		assertTrue(logs.any { it.action.contains("Session refreshed") })
+		assertTrue(logs.any { it.action.contains("Signed in with Google") })
 	}
 
 	private fun createExchange(path: String): WebFilterExchange {
-		val request = MockServerHttpRequest.get(path).build()
+		val request = MockServerHttpRequest.get("https://example.com$path").build()
 		val serverExchange = MockServerWebExchange.builder(request).build()
 		val chain = object : WebFilterChain {
 			override fun filter(exchange: org.springframework.web.server.ServerWebExchange): reactor.core.publisher.Mono<Void> = reactor.core.publisher.Mono.empty()

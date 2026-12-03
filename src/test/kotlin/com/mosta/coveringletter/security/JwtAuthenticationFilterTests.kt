@@ -129,6 +129,47 @@ class JwtAuthenticationFilterTests {
     }
 
     @Test
+    fun `page navigation refreshes an invalid access cookie before continuing`() {
+        val refreshToken = jwtService.generateRefreshToken("test@example.com")
+        val request = MockServerHttpRequest.get("https://example.com/")
+            .header("Accept", "text/html")
+            .cookie(HttpCookie(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, "expired-or-invalid"))
+            .cookie(HttpCookie(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, refreshToken))
+            .build()
+        val exchange = MockServerWebExchange.from(request)
+        val authenticatedName = AtomicReference<String>()
+        val filter = JwtAuthenticationWebFilter(converter)
+        val chain = WebFilterChain {
+            ReactiveSecurityContextHolder.getContext()
+                .map { it.authentication?.name ?: error("Authentication missing from reactive context.") }
+                .doOnNext(authenticatedName::set)
+                .then()
+        }
+
+        filter.filter(exchange, chain).block()
+
+        assertEquals("test@example.com", authenticatedName.get())
+        assertTrue(exchange.response.cookies[JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE]?.firstOrNull()?.isHttpOnly == true)
+        assertTrue(exchange.response.cookies[JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE]?.firstOrNull()?.isSecure == true)
+        assertTrue(exchange.response.cookies[JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE]?.firstOrNull()?.isHttpOnly == true)
+        assertEquals("no-store", exchange.response.headers.cacheControl)
+    }
+
+    @Test
+    fun `API requests leave expired-cookie refresh to the client request flow`() {
+        val refreshToken = jwtService.generateRefreshToken("test@example.com")
+        val request = MockServerHttpRequest.get("/api/user/me")
+            .header("Accept", "text/html")
+            .cookie(HttpCookie(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, "expired-or-invalid"))
+            .cookie(HttpCookie(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, refreshToken))
+            .build()
+        val exchange = MockServerWebExchange.from(request)
+
+        assertNull(converter.convert(exchange).block())
+        assertTrue(exchange.response.cookies.isEmpty())
+    }
+
+    @Test
     fun `filter invokes downstream once when JWT is missing`() {
         val exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/").build())
         val invocations = AtomicInteger()

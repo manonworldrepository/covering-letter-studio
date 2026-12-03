@@ -31,6 +31,7 @@ class SecurityConfig(
     @Bean
     fun securityWebFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain {
         http
+            // Same-origin validation protects cookie-authenticated state-changing requests.
             .csrf { it.disable() }
             .exceptionHandling { exceptions ->
                 exceptions.authenticationEntryPoint(ApiAuthenticationEntryPoint())
@@ -44,7 +45,6 @@ class SecurityConfig(
                     "/login/oauth2/code/*",
                     "/api/auth/refresh",
                     "/api/auth/logout",
-                    "/api/auth/login-success",
                     "/api/session/heartbeat",
                     "/api/setup/status",
                     "/api/setup/allowed-emails"
@@ -61,6 +61,7 @@ class SecurityConfig(
                 logout.logoutUrl("/logout")
             }
             .addFilterAt(jwtAuthenticationFilter(), SecurityWebFiltersOrder.AUTHORIZATION)
+            .addFilterAt(SameOriginRequestWebFilter(), SecurityWebFiltersOrder.CORS)
         return http.build()
     }
 
@@ -94,23 +95,25 @@ class SecurityConfig(
         override fun onAuthenticationSuccess(exchange: WebFilterExchange, authentication: Authentication): Mono<Void> {
             val name = authentication.name.trim().lowercase()
             return if (allowedEmails.allows(name)) {
-                val wasRefresh = exchange.exchange.request.queryParams["refresh"]?.firstOrNull() == "true"
-                if (wasRefresh) {
-                    userActions.record("Session refreshed via Google Sign-In", name)
-                } else {
-                    userActions.record("Signed in with Google: $name", name)
-                }
-                // Generate JWT tokens and pass them via URL params for client-side cookie setting
+                userActions.record("Signed in with Google: $name", name)
+                // Keep JWTs out of URLs, where browser history and request logs could expose them.
                 val accessToken = jwtService.generateAccessToken(name)
                 val refreshToken = jwtService.generateRefreshToken(name)
-                val encodedAccessToken = java.net.URLEncoder.encode(accessToken, java.nio.charset.StandardCharsets.UTF_8)
-                val encodedRefreshToken = java.net.URLEncoder.encode(refreshToken, java.nio.charset.StandardCharsets.UTF_8)
-                val refreshParam = if (wasRefresh) "&refresh=true" else ""
-                exchange.exchange.response.statusCode = HttpStatus.FOUND
-                exchange.exchange.response.headers.setLocation(
-                    java.net.URI.create("/?access_token=$encodedAccessToken&refresh_token=$encodedRefreshToken$refreshParam")
+                val response = exchange.exchange.response
+                val secure = JwtAuthenticationCookies.isSecureRequest(exchange.exchange)
+                response.cookies.add(
+                    JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE,
+                    JwtAuthenticationCookies.accessToken(accessToken, secure)
                 )
-                exchange.exchange.response.setComplete()
+                response.cookies.add(
+                    JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE,
+                    JwtAuthenticationCookies.refreshToken(refreshToken, secure)
+                )
+                response.headers.set("Cache-Control", "no-store")
+                response.headers.set("Referrer-Policy", "no-referrer")
+                response.statusCode = HttpStatus.FOUND
+                response.headers.setLocation(java.net.URI.create("/"))
+                response.setComplete()
             } else {
                 exchange.exchange.response.statusCode = HttpStatus.FOUND
                 exchange.exchange.response.headers.setLocation(java.net.URI.create("/login?error=access_denied"))

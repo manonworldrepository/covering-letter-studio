@@ -2,6 +2,14 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.40] - 2026-12-03
+
+### Security
+- Store JWTs only in HttpOnly, SameSite=Lax cookies; remove token-bearing redirects and the public email-based token-minting route, and validate origins for cookie-authenticated mutations
+
+### Fixed
+- Renew expired access cookies from valid refresh cookies on full-page HTML navigation so browser reloads stay authenticated
+
 ## [v3.3.39] - 2026-12-03
 
 ### Added

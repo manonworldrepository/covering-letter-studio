@@ -25,6 +25,8 @@ Existing legacy resumes, supporting documents, and applied jobs remain visible t
 
 Create a Google OAuth client for your app and provide `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the root `.env` file or as environment variables. For local development, add `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI for that client. The callback URI is generated from the current host, so the same setup works with a Cloud Run URL when that URL is registered with the OAuth client. Gemini keys and model choices are saved in each user's `.data/accounts/<encoded-email>/.env`, not in a shared account setting.
 
+After Google Sign-In, access and refresh JWTs are issued only as `HttpOnly`, `SameSite=Lax` cookies (also `Secure` over HTTPS), never in redirect URLs or browser storage. If the access cookie expires before a full-page navigation, the server renews it from the valid refresh cookie so a reload can remain signed in. State-changing cookie-authenticated requests must come from the same origin; Cloud Run's forwarded-header configuration is required so HTTPS cookies are detected behind its proxy.
+
 ## Start the application
 
 Run commands from the project root. After sign-in, each user sets a Gemini API key and model in their own setup/settings and adds a resume; supporting documents are optional. Gemini 3.1 Flash-Lite (`gemini-3.1-flash-lite`) is the default model. To allow sign-in, you can configure Google OAuth and an initial allowlist in the root `.env` before starting:

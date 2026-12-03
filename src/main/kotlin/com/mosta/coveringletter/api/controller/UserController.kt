@@ -2,6 +2,7 @@ package com.mosta.coveringletter.api.controller
 
 import com.mosta.coveringletter.activity.UserActionLogBuffer
 import com.mosta.coveringletter.api.response.UserInfoResponse
+import com.mosta.coveringletter.security.JwtAuthenticationCookies
 import com.mosta.coveringletter.security.JwtAuthenticationConverter
 import com.mosta.coveringletter.security.JwtService
 import com.mosta.coveringletter.settings.AllowedEmailsService
@@ -81,25 +82,6 @@ class UserController(
         )
     }
 
-    @GetMapping("/api/auth/login-success")
-    fun loginSuccess(exchange: ServerWebExchange): Mono<Void> {
-        val email = exchange.request.queryParams["email"]?.firstOrNull() ?: return unauthorizedResponse(exchange)
-        if (!allowedEmails.allows(email)) return unauthorizedResponse(exchange)
-        val wasRefresh = exchange.request.queryParams["refresh"]?.firstOrNull() == "true"
-
-        val accessToken = jwtService.generateAccessToken(email)
-        val refreshToken = jwtService.generateRefreshToken(email)
-
-        val response = exchange.response
-        response.cookies.put(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, listOf(createAccessTokenCookie(accessToken)))
-        response.cookies.put(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, listOf(createRefreshTokenCookie(refreshToken)))
-
-        // Redirect to main page
-        response.statusCode = HttpStatus.FOUND
-        response.headers.setLocation(java.net.URI.create("/"))
-        return response.setComplete()
-    }
-
     @PostMapping("/api/auth/refresh")
     fun refreshTokens(exchange: ServerWebExchange): Mono<Void> {
         // Try Authorization header first, then fall back to cookie
@@ -119,15 +101,22 @@ class UserController(
             .flatMap { (email, newRefreshToken) ->
                 val newAccessToken = jwtService.generateAccessToken(email)
                 val response = exchange.response
+                val secure = JwtAuthenticationCookies.isSecureRequest(exchange)
+                response.cookies.add(
+                    JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE,
+                    JwtAuthenticationCookies.accessToken(newAccessToken, secure)
+                )
+                response.cookies.add(
+                    JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE,
+                    JwtAuthenticationCookies.refreshToken(newRefreshToken, secure)
+                )
                 response.statusCode = HttpStatus.OK
                 response.headers.contentType = MediaType.APPLICATION_JSON
-                // Return tokens in response body for client-side storage - properly escape for JSON
-                val escapedAccessToken = newAccessToken.replace("\\", "\\\\").replace("\"", "\\\"")
-                val escapedRefreshToken = newRefreshToken.replace("\\", "\\\\").replace("\"", "\\\"")
+                response.headers.setCacheControl("no-store")
                 response.writeWith(
                     Mono.just(
                         response.bufferFactory().wrap(
-                            """{"status":"refreshed","access_token":"$escapedAccessToken","refresh_token":"$escapedRefreshToken"}""".toByteArray()
+                            """{"status":"refreshed"}""".toByteArray()
                         )
                     )
                 ).thenReturn(Unit)
@@ -141,13 +130,12 @@ class UserController(
     @PostMapping("/api/auth/logout")
     fun logout(exchange: ServerWebExchange): Mono<Void> {
         val response = exchange.response
-        val clearAccess = ResponseCookie.from(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, "")
-            .httpOnly(true).secure(true).sameSite("None").path("/").maxAge(0).build()
-        val clearRefresh = ResponseCookie.from(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, "")
-            .httpOnly(true).secure(true).sameSite("None").path("/").maxAge(0).build()
+        val secure = JwtAuthenticationCookies.isSecureRequest(exchange)
+        val clearAccess = JwtAuthenticationCookies.clear(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, secure)
+        val clearRefresh = JwtAuthenticationCookies.clear(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, secure)
         // Also clear the Spring Security session cookie
         val clearSession = ResponseCookie.from("SESSION", "")
-            .httpOnly(true).secure(true).sameSite("None").path("/").maxAge(0).build()
+            .httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(0).build()
         response.cookies.put(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, listOf(clearAccess))
         response.cookies.put(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, listOf(clearRefresh))
         response.cookies.put("SESSION", listOf(clearSession))
@@ -168,8 +156,18 @@ class UserController(
 
     private fun unauthorizedResponse(exchange: ServerWebExchange): Mono<Void> {
         val response = exchange.response
+        val secure = JwtAuthenticationCookies.isSecureRequest(exchange)
+        response.cookies.put(
+            JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE,
+            listOf(JwtAuthenticationCookies.clear(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, secure))
+        )
+        response.cookies.put(
+            JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE,
+            listOf(JwtAuthenticationCookies.clear(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, secure))
+        )
         response.statusCode = HttpStatus.UNAUTHORIZED
         response.headers.contentType = MediaType.APPLICATION_JSON
+        response.headers.setCacheControl("no-store")
         return response.writeWith(
             Mono.just(
                 response.bufferFactory().wrap(
@@ -178,24 +176,5 @@ class UserController(
             )
         )
     }
-
-    private fun createAccessTokenCookie(token: String): ResponseCookie {
-        return ResponseCookie.from(JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE, token)
-            .httpOnly(true)
-            .secure(true)
-            .sameSite("None")
-            .path("/")
-            .maxAge(900)
-            .build()
-    }
-
-    private fun createRefreshTokenCookie(token: String): ResponseCookie {
-        return ResponseCookie.from(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, token)
-            .httpOnly(true)
-            .secure(true)
-            .sameSite("None")
-            .path("/")
-            .maxAge(604800)
-            .build()
-    }
 }
+

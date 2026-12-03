@@ -67,28 +67,35 @@ test("activity log polling does not trigger a separate token refresh", () => {
   assert.doesNotMatch(logHandlers, /attemptRefresh\(\)/);
 });
 
-test("stores login tokens for the tab session and restores them after reload", async () => {
+test("ignores legacy JWT query parameters and removes JWTs from browser storage", async () => {
   const storage = createStorage();
-  let cleanedUrl;
+  storage.setItem("cover-letter-studio.auth-tokens", JSON.stringify({
+    accessToken: "legacy-access",
+    refreshToken: "legacy-refresh",
+    sessionId: "legacy-session-123"
+  }));
+  const calls = [];
   const auth = createSessionAuth({
-    fetchImpl: async (_input, init = {}) => ({
-      status: 200,
-      authorization: new Headers(init.headers).get("Authorization"),
-      sessionId: new Headers(init.headers).get("X-Client-Session-Id")
-    }),
+    fetchImpl: async (input, init = {}) => {
+      calls.push({
+        url: input.toString(),
+        authorization: new Headers(init.headers).get("Authorization"),
+        credentials: init.credentials,
+        sessionId: new Headers(init.headers).get("X-Client-Session-Id")
+      });
+      return createResponse(200);
+    },
     storage,
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
-    replaceUrl: (url) => { cleanedUrl = url; },
+    location: { search: "?access_token=legacy-access&refresh_token=legacy-refresh", pathname: "/" },
     logger: createLogger()
   });
 
-  assert.equal(cleanedUrl, "/");
   await auth.fetchWithAuth("/api/private");
-
+  const sessionId = storage.getItem("cover-letter-studio.session-id");
   const restoredAuth = createSessionAuth({
     fetchImpl: async (_input, init = {}) => ({
-      status: 200,
       authorization: new Headers(init.headers).get("Authorization"),
+      credentials: init.credentials,
       sessionId: new Headers(init.headers).get("X-Client-Session-Id")
     }),
     storage,
@@ -97,25 +104,36 @@ test("stores login tokens for the tab session and restores them after reload", a
   });
   const restoredResponse = await restoredAuth.fetchWithAuth("/api/private");
 
-  assert.equal(restoredResponse.authorization, "Bearer access-1");
-  assert.equal(restoredResponse.sessionId, JSON.parse(storage.getItem("cover-letter-studio.auth-tokens")).sessionId);
+  assert.equal(storage.getItem("cover-letter-studio.auth-tokens"), null);
+  assert.equal(sessionId, "legacy-session-123");
+  assert.equal(calls[0].authorization, null);
+  assert.equal(calls[0].credentials, "same-origin");
+  assert.equal(restoredResponse.authorization, null);
+  assert.equal(restoredResponse.credentials, "same-origin");
+  assert.equal(restoredResponse.sessionId, sessionId);
 });
 
-test("refreshes and retries the failed request with the new access token", async () => {
+test("refreshes cookies and retries the failed request without exposing JWTs to JavaScript", async () => {
   const calls = [];
   const storage = createStorage();
+  let cookiesRefreshed = false;
   const auth = createSessionAuth({
     fetchImpl: async (input, init = {}) => {
       const url = input.toString();
-      const authorization = new Headers(init.headers).get("Authorization");
-      calls.push({ url, authorization });
+      calls.push({
+        url,
+        authorization: new Headers(init.headers).get("Authorization"),
+        credentials: init.credentials
+      });
       if (url === "/api/auth/refresh") {
-        return createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" });
+        cookiesRefreshed = true;
+        return createResponse(200, { status: "refreshed" });
       }
-      return authorization === "Bearer access-2" ? createResponse(200) : createResponse(401);
+      if (url === "/api/session/heartbeat") return createResponse(cookiesRefreshed ? 200 : 401);
+      return cookiesRefreshed ? createResponse(200) : createResponse(401);
     },
     storage,
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger()
   });
 
@@ -123,40 +141,34 @@ test("refreshes and retries the failed request with the new access token", async
 
   assert.equal(response.status, 200);
   assert.deepEqual(calls, [
-    { url: "/api/private", authorization: "Bearer access-1" },
-    { url: "/api/session/heartbeat", authorization: "Bearer access-1" },
-    { url: "/api/auth/refresh", authorization: "Bearer refresh-1" },
-    { url: "/api/private", authorization: "Bearer access-2" }
+    { url: "/api/private", authorization: null, credentials: "same-origin" },
+    { url: "/api/session/heartbeat", authorization: null, credentials: "same-origin" },
+    { url: "/api/auth/refresh", authorization: null, credentials: "same-origin" },
+    { url: "/api/private", authorization: null, credentials: "same-origin" }
   ]);
-
-  const restoredAuth = createSessionAuth({
-    fetchImpl: async (input, init = {}) => {
-      calls.push({ url: input.toString(), authorization: new Headers(init.headers).get("Authorization") });
-      return createResponse(200);
-    },
-    storage,
-    location: { search: "", pathname: "/" },
-    logger: createLogger()
-  });
-  await restoredAuth.fetchWithAuth("/api/after-reload");
-
-  assert.deepEqual(calls.at(-1), { url: "/api/after-reload", authorization: "Bearer access-2" });
+  assert.equal(storage.getItem("cover-letter-studio.auth-tokens"), null);
 });
 
 test("shows refresh state until silent token refresh has completed", async () => {
   const refreshStates = [];
   let completeRefresh;
+  let cookiesRefreshed = false;
   const auth = createSessionAuth({
     fetchImpl: async (input, init = {}) => {
       const url = input.toString();
       if (url === "/api/auth/refresh") {
-        return new Promise((resolve) => { completeRefresh = resolve; });
+        return new Promise((resolve) => {
+          completeRefresh = (response) => {
+            cookiesRefreshed = true;
+            resolve(response);
+          };
+        });
       }
       if (url === "/api/session/heartbeat") return createResponse(401);
-      return new Headers(init.headers).get("Authorization") === "Bearer access-2" ? createResponse(200) : createResponse(401);
+      return cookiesRefreshed ? createResponse(200) : createResponse(401);
     },
     storage: createStorage(),
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger(),
     onRefreshState: (isRefreshing) => refreshStates.push(isRefreshing)
   });
@@ -165,7 +177,7 @@ test("shows refresh state until silent token refresh has completed", async () =>
   while (!completeRefresh) await new Promise((resolve) => setImmediate(resolve));
 
   assert.deepEqual(refreshStates, [true]);
-  completeRefresh(createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" }));
+  completeRefresh(createResponse(200, { status: "refreshed" }));
   assert.equal((await pendingRequest).status, 200);
   assert.deepEqual(refreshStates, [true, false]);
 });
@@ -175,7 +187,7 @@ test("clears refresh state when silent token refresh fails", async () => {
   const auth = createSessionAuth({
     fetchImpl: async (input) => input.toString() === "/api/auth/refresh" ? createResponse(401) : createResponse(401),
     storage: createStorage(),
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger(),
     onRefreshState: (isRefreshing) => refreshStates.push(isRefreshing)
   });
@@ -188,19 +200,21 @@ test("clears refresh state when silent token refresh fails", async () => {
 test("uses the same non-secret session id for heartbeat and refresh requests", async () => {
   const storage = createStorage();
   const calls = [];
+  let cookiesRefreshed = false;
   const auth = createSessionAuth({
     fetchImpl: async (input, init = {}) => {
       const url = input.toString();
       const headers = new Headers(init.headers);
       calls.push({ url, sessionId: headers.get("X-Client-Session-Id") });
-      if (url === "/api/auth/refresh") {
-        return createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" });
-      }
       if (url === "/api/session/heartbeat") return createResponse(401);
-      return headers.get("Authorization") === "Bearer access-2" ? createResponse(200) : createResponse(401);
+      if (url === "/api/auth/refresh") {
+        cookiesRefreshed = true;
+        return createResponse(200, { status: "refreshed" });
+      }
+      return cookiesRefreshed ? createResponse(200) : createResponse(401);
     },
     storage,
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger()
   });
 
@@ -210,7 +224,7 @@ test("uses the same non-secret session id for heartbeat and refresh requests", a
   assert.equal(sessionRequests.length, 2);
   assert.match(sessionRequests[0].sessionId || "", /^[a-zA-Z0-9_-]{8,64}$/);
   assert.equal(sessionRequests[1].sessionId, sessionRequests[0].sessionId);
-  assert.equal(JSON.parse(storage.getItem("cover-letter-studio.auth-tokens")).sessionId, sessionRequests[0].sessionId);
+  assert.equal(storage.getItem("cover-letter-studio.session-id"), sessionRequests[0].sessionId);
 });
 
 test("reuses a still-valid access token after a request returns unauthorized", async () => {
@@ -220,16 +234,13 @@ test("reuses a still-valid access token after a request returns unauthorized", a
     fetchImpl: async (input, init = {}) => {
       const url = input.toString();
       const authorization = new Headers(init.headers).get("Authorization");
-      calls.push({ url, authorization });
+      calls.push({ url, authorization, credentials: init.credentials });
       if (url === "/api/session/heartbeat") return createResponse(200);
-      if (url === "/api/auth/refresh") {
-        refreshCount += 1;
-        return createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" });
-      }
+      if (url === "/api/auth/refresh") refreshCount += 1;
       return createResponse(401);
     },
     storage: createStorage(),
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger()
   });
 
@@ -238,27 +249,29 @@ test("reuses a still-valid access token after a request returns unauthorized", a
   assert.equal(response.status, 401);
   assert.equal(refreshCount, 0);
   assert.deepEqual(calls, [
-    { url: "/api/private", authorization: "Bearer access-1" },
-    { url: "/api/session/heartbeat", authorization: "Bearer access-1" },
-    { url: "/api/private", authorization: "Bearer access-1" }
+    { url: "/api/private", authorization: null, credentials: "same-origin" },
+    { url: "/api/session/heartbeat", authorization: null, credentials: "same-origin" },
+    { url: "/api/private", authorization: null, credentials: "same-origin" }
   ]);
 });
 
 test("concurrent expired requests share one refresh and each retry", async () => {
   let refreshCount = 0;
+  let cookiesRefreshed = false;
   const auth = createSessionAuth({
     fetchImpl: async (input, init = {}) => {
       const url = input.toString();
-      const authorization = new Headers(init.headers).get("Authorization");
       if (url === "/api/auth/refresh") {
         refreshCount += 1;
         await new Promise((resolve) => setTimeout(resolve, 5));
-        return createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" });
+        cookiesRefreshed = true;
+        return createResponse(200, { status: "refreshed" });
       }
-      return authorization === "Bearer access-2" ? createResponse(200) : createResponse(401);
+      if (url === "/api/session/heartbeat") return createResponse(cookiesRefreshed ? 200 : 401);
+      return cookiesRefreshed ? createResponse(200) : createResponse(401);
     },
     storage: createStorage(),
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger()
   });
 
@@ -271,21 +284,28 @@ test("concurrent expired requests share one refresh and each retry", async () =>
   assert.deepEqual(responses.map((response) => response.status), [200, 200]);
 });
 
-test("clearing auth tokens removes the persisted tab-session tokens", async () => {
+test("clearing auth state removes legacy JWTs and rotates the non-secret session id", async () => {
   const storage = createStorage();
+  storage.setItem("cover-letter-studio.auth-tokens", JSON.stringify({
+    accessToken: "legacy-access",
+    refreshToken: "legacy-refresh",
+    sessionId: "old-session-123"
+  }));
   const auth = createSessionAuth({
     fetchImpl: async () => createResponse(200),
     storage,
-    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    location: { search: "", pathname: "/" },
     logger: createLogger()
   });
 
+  const oldSessionId = storage.getItem("cover-letter-studio.session-id");
   auth.clearTokens();
 
   const restoredAuth = createSessionAuth({
     fetchImpl: async (_input, init = {}) => ({
       status: 200,
-      authorization: new Headers(init.headers).get("Authorization")
+      authorization: new Headers(init.headers).get("Authorization"),
+      sessionId: new Headers(init.headers).get("X-Client-Session-Id")
     }),
     storage,
     location: { search: "", pathname: "/" },
@@ -293,5 +313,8 @@ test("clearing auth tokens removes the persisted tab-session tokens", async () =
   });
   const response = await restoredAuth.fetchWithAuth("/api/private");
 
+  assert.equal(storage.getItem("cover-letter-studio.auth-tokens"), null);
+  assert.notEqual(storage.getItem("cover-letter-studio.session-id"), oldSessionId);
   assert.equal(response.authorization, null);
+  assert.equal(response.sessionId, storage.getItem("cover-letter-studio.session-id"));
 });

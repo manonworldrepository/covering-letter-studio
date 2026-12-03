@@ -15,11 +15,11 @@ import org.springframework.mock.web.server.MockServerWebExchange
 import java.nio.file.Path
 
 class TokenRefreshTests {
-
     private lateinit var jwtService: JwtService
     private lateinit var controller: UserController
     private lateinit var userActions: UserActionLogBuffer
     private lateinit var allowedEmails: AllowedEmailsService
+
     @TempDir
     lateinit var temporaryDirectory: Path
 
@@ -33,9 +33,9 @@ class TokenRefreshTests {
     }
 
     @Test
-    fun `refreshTokens returns new tokens for valid refresh token`() {
+    fun `refreshTokens rotates HttpOnly cookies for valid refresh token`() {
         val refreshToken = jwtService.generateRefreshToken("test@example.com")
-        val request = MockServerHttpRequest.post("/api/auth/refresh")
+        val request = MockServerHttpRequest.post("https://app.example/api/auth/refresh")
             .cookie(HttpCookie(JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE, refreshToken))
             .build()
         val exchange = MockServerWebExchange.from(request)
@@ -43,10 +43,20 @@ class TokenRefreshTests {
         controller.refreshTokens(exchange).block()
 
         assertEquals(HttpStatus.OK, exchange.response.statusCode)
-        // Tokens are now returned in the response body, not as cookies
         val body = exchange.response.bodyAsString.block() ?: ""
-        assertTrue(body.contains("\"access_token\""))
-        assertTrue(body.contains("\"refresh_token\""))
+        assertTrue(body.contains("\"status\":\"refreshed\""))
+        assertTrue(!body.contains("access_token"))
+        assertTrue(!body.contains("refresh_token"))
+        val accessCookie = exchange.response.cookies[JwtAuthenticationConverter.ACCESS_TOKEN_COOKIE]?.firstOrNull()
+        val refreshCookie = exchange.response.cookies[JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE]?.firstOrNull()
+        assertTrue(accessCookie?.isHttpOnly == true)
+        assertTrue(accessCookie?.isSecure == true)
+        assertEquals("Lax", accessCookie?.sameSite)
+        assertTrue(refreshCookie?.isHttpOnly == true)
+        assertTrue(refreshCookie?.isSecure == true)
+        assertEquals("Lax", refreshCookie?.sameSite)
+        assertEquals(604800L, refreshCookie?.maxAge?.seconds)
+        assertTrue(jwtService.validateAccessToken(accessCookie?.value ?: "").block() == "test@example.com")
     }
 
     @Test
@@ -58,6 +68,7 @@ class TokenRefreshTests {
         controller.refreshTokens(exchange).block()
 
         assertEquals(HttpStatus.UNAUTHORIZED, exchange.response.statusCode)
+        assertEquals(0L, exchange.response.cookies[JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE]?.firstOrNull()?.maxAge?.seconds)
     }
 
     @Test
@@ -70,6 +81,7 @@ class TokenRefreshTests {
         controller.refreshTokens(exchange).block()
 
         assertEquals(HttpStatus.UNAUTHORIZED, exchange.response.statusCode)
+        assertEquals(0L, exchange.response.cookies[JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE]?.firstOrNull()?.maxAge?.seconds)
     }
 
     @Test
@@ -112,6 +124,10 @@ class TokenRefreshTests {
         val refreshCookie = exchange.response.cookies[JwtAuthenticationConverter.REFRESH_TOKEN_COOKIE]
         assertEquals(true, accessCookie?.isNotEmpty() == true)
         assertEquals(true, refreshCookie?.isNotEmpty() == true)
+        assertEquals(0L, accessCookie?.firstOrNull()?.maxAge?.seconds)
+        assertEquals(0L, refreshCookie?.firstOrNull()?.maxAge?.seconds)
+        assertEquals("Lax", accessCookie?.firstOrNull()?.sameSite)
+        assertEquals("Lax", refreshCookie?.firstOrNull()?.sameSite)
     }
 
     @Test
@@ -141,3 +157,4 @@ class TokenRefreshTests {
         assertEquals(HttpStatus.UNAUTHORIZED, exchange.response.statusCode)
     }
 }
+

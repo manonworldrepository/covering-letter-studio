@@ -137,17 +137,6 @@ class UserControllerTests {
 		assertTrue(userActions.latest(principal.name).isEmpty())
 	}
 
-	@Test
-	fun `login success does not issue tokens for an account outside the allowlist`() {
-		val controller = UserController(jwtService, userActions, allowedEmails)
-		val exchange = MockServerWebExchange.from(
-			MockServerHttpRequest.get("/api/auth/login-success?email=attacker@example.com").build()
-		)
-
-		controller.loginSuccess(exchange).block()
-
-		assertEquals(HttpStatus.UNAUTHORIZED, exchange.response.statusCode)
-	}
 
 	private fun createRefreshExchange(refreshToken: String): MockServerWebExchange {
 		val request = MockServerHttpRequest.post("/api/auth/refresh")
