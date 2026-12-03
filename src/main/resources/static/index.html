@@ -245,10 +245,16 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .logout-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 9999; place-items: center; }
     .logout-overlay.active { display: grid; }
-    .logout-overlay.active ~ .log-panel { z-index: 10000; }
+    .logout-overlay.active ~ .log-panel { z-index: 10001; }
     .logout-overlay .overlay-content { text-align: center; color: #fff; }
     .logout-overlay .overlay-spinner { width: 36px; height: 36px; border: 3px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
     .logout-overlay .overlay-text { font-size: 16px; font-weight: 500; }
+    .session-refresh-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: rgba(18, 26, 45, .55); backdrop-filter: blur(2px); color: #fff; }
+    .session-refresh-overlay[hidden] { display: none; }
+    .session-refresh-overlay .overlay-content { text-align: center; }
+    .session-refresh-overlay .overlay-spinner { width: 36px; height: 36px; border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+    .session-refresh-overlay .overlay-text { font-size: 16px; font-weight: 500; }
+    body.session-refreshing .log-panel { z-index: 10001; }
     .modal-loading-overlay { display: none; position: absolute; inset: 0; background: rgba(255,255,255,0.85); z-index: 100; place-items: center; border-radius: 12px; }
     .modal-loading-overlay.active { display: grid; }
     .modal-loading-overlay .overlay-spinner { width: 36px; height: 36px; border: 3px solid #e6eaf2; border-top-color: #3158d5; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -720,6 +726,12 @@
     </div>
     <div id="log-entries" role="log" aria-live="off"><p class="log-entry">Waiting for user actions...</p></div>
   </aside>
+  <div class="session-refresh-overlay" id="session-refresh-overlay" role="status" aria-live="polite" hidden>
+    <div class="overlay-content">
+      <div class="overlay-spinner" aria-hidden="true"></div>
+      <div class="overlay-text">Refreshing your session...</div>
+    </div>
+  </div>
   <div class="generation-overlay" id="generation-overlay" role="status" aria-live="polite" hidden>
     <div class="generation-overlay-message">
       <p class="generation-overlay-title" id="generation-overlay-title">Generating your covering letter...</p>
@@ -758,11 +770,28 @@
     } catch {
       // Session authentication can still work for the current page lifetime.
     }
+    const sessionRefreshOverlay = document.querySelector("#session-refresh-overlay");
+    const activityLogPanel = document.querySelector(".log-panel");
+    const sessionRefreshInertState = new Map();
     const sessionAuth = window.SessionAuth.createSessionAuth({
       fetchImpl: window.fetch.bind(window),
       storage: sessionStorageForAuth,
       location: window.location,
-      replaceUrl: (url) => window.history.replaceState({}, document.title, url)
+      replaceUrl: (url) => window.history.replaceState({}, document.title, url),
+      onRefreshState: (isRefreshing) => {
+        sessionRefreshOverlay.hidden = !isRefreshing;
+        document.body.classList.toggle("session-refreshing", isRefreshing);
+        for (const element of document.body.children) {
+          if (element === activityLogPanel || element === sessionRefreshOverlay || element.tagName === "SCRIPT") continue;
+          if (isRefreshing) {
+            if (!sessionRefreshInertState.has(element)) sessionRefreshInertState.set(element, element.inert);
+            element.inert = true;
+          } else if (sessionRefreshInertState.has(element)) {
+            element.inert = sessionRefreshInertState.get(element);
+            sessionRefreshInertState.delete(element);
+          }
+        }
+      }
     });
     window.fetch = sessionAuth.fetchWithAuth;
 

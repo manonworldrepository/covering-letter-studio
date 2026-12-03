@@ -5,12 +5,20 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const STORAGE_KEY = "cover-letter-studio.auth-tokens";
 
-  function createSessionAuth({ fetchImpl, storage, location, replaceUrl, logger = console }) {
+  function createSessionAuth({ fetchImpl, storage, location, replaceUrl, logger = console, onRefreshState = () => {} }) {
     let jwtAccessToken = null;
     let jwtRefreshToken = null;
     let refreshPromise = null;
 
     let clientSessionId = null;
+
+    function setRefreshState(isRefreshing) {
+      try {
+        onRefreshState(isRefreshing);
+      } catch (error) {
+        logger.log("[Session] Refresh UI update failed:", error);
+      }
+    }
 
     function createClientSessionId() {
       if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -83,6 +91,7 @@
 
     async function attemptRefresh() {
       if (refreshPromise) return refreshPromise;
+      setRefreshState(true);
       refreshPromise = (async () => {
         try {
           const headers = sessionHeaders();
@@ -107,6 +116,8 @@
           clearTokens();
           location.href = "/login.html?error=session_expired&refresh=true";
           return false;
+        } finally {
+          setRefreshState(false);
         }
       })();
 

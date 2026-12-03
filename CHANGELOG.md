@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.39] - 2026-12-03
+
+### Added
+- Added a session-refresh loader that dims and blocks the app while keeping the activity log panel accessible
+
 ## [v3.3.38] - 2026-12-01
 
 ### Changed

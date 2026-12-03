@@ -33,6 +33,15 @@ test("main page loads and installs the session-auth helper", () => {
   assert.match(html, /window\.fetch = sessionAuth\.fetchWithAuth;/);
 });
 
+test("silent refresh overlay blocks the app while leaving the activity panel above it", () => {
+  const html = readFileSync(path.resolve(__dirname, "../../main/resources/static/index.html"), "utf8");
+
+  assert.match(html, /class="session-refresh-overlay" id="session-refresh-overlay" role="status"[^>]*hidden/);
+  assert.match(html, /\.session-refresh-overlay \{[^}]*z-index: 10000/);
+  assert.match(html, /body\.session-refreshing \.log-panel \{ z-index: 10001; \}/);
+  assert.match(html, /onRefreshState: \(isRefreshing\) => \{[\s\S]*?element\.inert = true;/);
+});
+
 test("returning to a visible tab checks the current session instead of refreshing unconditionally", () => {
   const html = readFileSync(path.resolve(__dirname, "../../main/resources/static/index.html"), "utf8");
   const visibilityHandler = html.match(/document\.addEventListener\("visibilitychange", \(\) => \{[\s\S]*?\n    \}\);/)?.[0];
@@ -132,6 +141,48 @@ test("refreshes and retries the failed request with the new access token", async
   await restoredAuth.fetchWithAuth("/api/after-reload");
 
   assert.deepEqual(calls.at(-1), { url: "/api/after-reload", authorization: "Bearer access-2" });
+});
+
+test("shows refresh state until silent token refresh has completed", async () => {
+  const refreshStates = [];
+  let completeRefresh;
+  const auth = createSessionAuth({
+    fetchImpl: async (input, init = {}) => {
+      const url = input.toString();
+      if (url === "/api/auth/refresh") {
+        return new Promise((resolve) => { completeRefresh = resolve; });
+      }
+      if (url === "/api/session/heartbeat") return createResponse(401);
+      return new Headers(init.headers).get("Authorization") === "Bearer access-2" ? createResponse(200) : createResponse(401);
+    },
+    storage: createStorage(),
+    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    logger: createLogger(),
+    onRefreshState: (isRefreshing) => refreshStates.push(isRefreshing)
+  });
+
+  const pendingRequest = auth.fetchWithAuth("/api/private");
+  while (!completeRefresh) await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(refreshStates, [true]);
+  completeRefresh(createResponse(200, { access_token: "access-2", refresh_token: "refresh-2" }));
+  assert.equal((await pendingRequest).status, 200);
+  assert.deepEqual(refreshStates, [true, false]);
+});
+
+test("clears refresh state when silent token refresh fails", async () => {
+  const refreshStates = [];
+  const auth = createSessionAuth({
+    fetchImpl: async (input) => input.toString() === "/api/auth/refresh" ? createResponse(401) : createResponse(401),
+    storage: createStorage(),
+    location: { search: "?access_token=access-1&refresh_token=refresh-1", pathname: "/" },
+    logger: createLogger(),
+    onRefreshState: (isRefreshing) => refreshStates.push(isRefreshing)
+  });
+
+  await auth.fetchWithAuth("/api/private");
+
+  assert.deepEqual(refreshStates, [true, false]);
 });
 
 test("uses the same non-secret session id for heartbeat and refresh requests", async () => {
