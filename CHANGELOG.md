@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.42] - 2026-12-04
+
+### Changed
+- Simplified the applied-jobs current-page PDF export button label to “Export page”
+
 ## [v3.3.41] - 2026-12-04
 
 ### Changed

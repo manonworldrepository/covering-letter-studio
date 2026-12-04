@@ -3200,7 +3200,7 @@
         const exportPageBtn = document.createElement("button");
         exportPageBtn.className = "secondary btn-export-list";
         exportPageBtn.type = "button";
-        exportPageBtn.textContent = "Export page PDF";
+        exportPageBtn.textContent = "Export page";
         exportPageBtn.setAttribute("aria-label", `Export current page (${appliedJobsPageSize} jobs) as PDF`);
         exportPageBtn.addEventListener("click", () => downloadAppliedJobsPdf(exportPageBtn, true));
         const deletePageBtn = document.createElement("button");
