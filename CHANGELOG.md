@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.41] - 2026-12-04
+
+### Changed
+- Kept workspace clear buttons and applied-job status controls at consistent widths, and aligned the selected-resume badge with row actions
+
 ## [v3.3.40] - 2026-12-03
 
 ### Security

@@ -26,7 +26,7 @@
     .section-heading-strip { border-bottom: 3px solid #3158d5; padding-bottom: 8px; }
     .section-heading-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #3158d5; padding-bottom: 8px; margin: 0 0 12px; }
     .section-heading-row h2 { margin: 0; font-size: 20px; }
-    .section-heading-row .btn-clear-section { width: auto; max-width: none; flex: 0 0 auto; font-size: 12px; padding: 4px 10px; background: #ad2938; color: #fff; border: 1px solid #8f1f2c; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    .section-heading-row .btn-clear-section { width: 170px; max-width: none; flex: 0 0 170px; font-size: 12px; padding: 4px 10px; background: #ad2938; color: #fff; border: 1px solid #8f1f2c; border-radius: 6px; cursor: pointer; font-weight: 600; }
     .section-heading-row .btn-clear-section:hover { background: #8f1f2c; }
     .section-heading-row .btn-clear-section:disabled { opacity: .6; cursor: wait; }
     .intro p, .hint { color: #657087; line-height: 1.6; }
@@ -204,7 +204,7 @@
     .applied-jobs-table .col-actions .btn-remove { color: #ba3947; border-color: #ad2938; background: #fde8ec; }
     .applied-jobs-table .col-actions .btn-remove:hover { background: #f9cfd6; }
     .applied-jobs-table .col-status { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-    .applied-jobs-table .status-badge { display: inline-block; width: auto; max-width: none; flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border: 1px solid; border-radius: 6px; flex-shrink: 0; }
+    .applied-jobs-table .status-badge { display: inline-block; width: 104px; max-width: none; flex: 0 0 104px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border: 1px solid; border-radius: 6px; flex-shrink: 0; }
     .applied-jobs-table .status-badge.progressing { color: #166534; background: #dcfce7; border: 1px solid #86efac; }
     .applied-jobs-table .status-badge.rejected { color: #991b1b; background: #fde8ec; border: 1px solid #fca5a5; }
     .applied-jobs-table .col-actions button.status-badge { font-size: 11px; padding: 3px 10px; }
@@ -1437,13 +1437,11 @@
             sharedBadge.textContent = "Shared legacy";
             item.appendChild(sharedBadge);
           }
+          let selectedBadge = null;
           if (savedResume.selected) {
-            const badge = document.createElement("span");
-            badge.className = "selected-badge";
-            badge.textContent = "Selected";
-            item.append(label, badge);
-          } else {
-            item.append(label);
+            selectedBadge = document.createElement("span");
+            selectedBadge.className = "selected-badge";
+            selectedBadge.textContent = "Selected";
           }
           const view = createViewDocumentButton(savedResume.filename, () => {
             openStoredDocumentViewer(`/api/resume/${encodeURIComponent(savedResume.id)}/view`);
@@ -1470,7 +1468,9 @@
               remove.disabled = false;
             }
           });
-          item.appendChild(wrapDocumentActions(view, remove));
+          const actions = wrapDocumentActions(view, remove);
+          if (selectedBadge) actions.insertBefore(selectedBadge, view);
+          item.append(label, actions);
           list.append(item);
         });
       } else {
