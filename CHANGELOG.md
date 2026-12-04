@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.43] - 2026-12-04
+
+### Fixed
+- Kept applied-job status toggle buttons the same width when changing between Progressing and Rejected
+
 ## [v3.3.42] - 2026-12-04
 
 ### Changed

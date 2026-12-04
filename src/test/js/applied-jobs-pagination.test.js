@@ -201,6 +201,13 @@ test("editable applied-job status badge is a green progressing button that toggl
   assert.equal(readOnly.listeners.click, undefined);
 });
 
+test("applied-job status buttons keep a fixed width in the action column", () => {
+  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
+  const html = readFileSync(htmlPath, "utf8");
+
+  assert.match(html, /\.applied-jobs-table \.col-actions button\.status-badge\s*\{[^}]*width:\s*104px;[^}]*flex:\s*0 0 104px;/);
+});
+
 test("Delete All is available for owned and shared jobs, including in the admin grid", () => {
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
   const html = readFileSync(htmlPath, "utf8");
