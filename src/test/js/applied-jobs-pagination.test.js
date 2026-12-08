@@ -3,6 +3,7 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
 const { getPage } = require("../../main/resources/static/applied-jobs-pagination.js");
+const AppliedJobsUi = require("../../main/resources/static/applied-jobs-ui.js");
 
 function getInlineApplicationScript() {
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
@@ -49,61 +50,34 @@ test("handles empty lists and invalid page sizes", () => {
 });
 
 test("formats applied-job grid dates with a three-letter month and no year", () => {
-  const script = getInlineApplicationScript();
-  const formatterSource = script.match(/function formatAppliedJobDate\(value\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(formatterSource, "expected the applied-job date formatter");
-  const formatAppliedJobDate = new Function(`return (${formatterSource});`)();
-
-  assert.equal(formatAppliedJobDate("2026-02-03T09:15:00"), "03.Feb");
-  assert.equal(formatAppliedJobDate("2026-11-18T09:15:00"), "18.Nov");
+  assert.equal(AppliedJobsUi.formatDate("2026-02-03T09:15:00"), "03.Feb");
+  assert.equal(AppliedJobsUi.formatDate("2026-11-18T09:15:00"), "18.Nov");
+  assert.equal(AppliedJobsUi.formatDate("not-a-date"), "");
 });
 
 test("applied-job date column is labeled Date for users and administrators", () => {
-  const script = getInlineApplicationScript();
-
-  assert.match(script, /\?\s*\["Job Title", "Company", "User", "Date"\]\s*:\s*\["Job Title", "Company", "Date"\]/);
+  assert.deepEqual(AppliedJobsUi.getColumnTitles(false), ["Job Title", "Company", "Date"]);
+  assert.deepEqual(AppliedJobsUi.getColumnTitles(true), ["Job Title", "Company", "User", "Date"]);
 });
 
 test("both applied-job pagination directions request scrolling to the page end", () => {
   const script = getInlineApplicationScript();
-  const navigationSource = script.match(/function goToAppliedJobsPage\(page\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(navigationSource, "expected shared applied-job page navigation");
-  const navigate = (currentPage, page, pageCount) => {
-    const calls = [];
-    const runNavigation = new Function(
-      "currentPage",
-      "page",
-      "pageCount",
-      "loadAppliedJobs",
-      `let appliedJobsCurrentPage = currentPage;\nconst appliedJobsPageCount = pageCount;\n${navigationSource}\ngoToAppliedJobsPage(page);\nreturn appliedJobsCurrentPage;`
-    );
-    const updatedPage = runNavigation(currentPage, page, pageCount, (options) => calls.push(options));
-    return { currentPage: updatedPage, calls };
-  };
+  const navigate = (currentPage, page, pageCount) => AppliedJobsUi.getNextPage(currentPage, page, pageCount);
 
   assert.match(script, /appliedJobsPreviousPage\.addEventListener\("click", \(\) => \{\s*goToAppliedJobsPage\(appliedJobsCurrentPage - 1\);/);
   assert.match(script, /appliedJobsNextPage\.addEventListener\("click", \(\) => \{\s*goToAppliedJobsPage\(appliedJobsCurrentPage \+ 1\);/);
-  assert.match(script, /if \(scrollToPageEnd\) \{\s*scrollAppliedJobsToPageEnd\(\);/);
-  assert.deepEqual(navigate(3, 2, 3), { currentPage: 2, calls: [{ scrollToPageEnd: true }] });
-  assert.deepEqual(navigate(1, 2, 3), { currentPage: 2, calls: [{ scrollToPageEnd: true }] });
-  assert.deepEqual(navigate(1, 0, 3), { currentPage: 1, calls: [] });
-  assert.deepEqual(navigate(3, 4, 3), { currentPage: 3, calls: [] });
+  assert.match(script, /AppliedJobsUi\.getNextPage\(appliedJobsCurrentPage, page, appliedJobsPageCount\)/);
+  assert.match(script, /loadAppliedJobs\(\{ scrollToPageEnd: true \}\)/);
+  assert.match(script, /if \(scrollToPageEnd\) \{\s*AppliedJobsUi\.scrollToPageEnd\(window, document\);/);
+  assert.equal(navigate(3, 2, 3), 2);
+  assert.equal(navigate(1, 2, 3), 2);
+  assert.equal(navigate(1, 0, 3), null);
+  assert.equal(navigate(3, 4, 3), null);
 });
 
 test("page-end scrolling targets the document bottom after pagination loads", () => {
-  const script = getInlineApplicationScript();
-  const scrollSource = script.match(/function scrollAppliedJobsToPageEnd\(\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(scrollSource, "expected a page-end scroll helper");
   let scrollOptions;
-  const runScroll = new Function(
-    "window",
-    "document",
-    `${scrollSource}\nscrollAppliedJobsToPageEnd();`
-  );
-  runScroll(
+  AppliedJobsUi.scrollToPageEnd(
     { scrollTo: (options) => { scrollOptions = options; } },
     { documentElement: { scrollHeight: 3210 } }
   );
@@ -113,42 +87,23 @@ test("page-end scrolling targets the document bottom after pagination loads", ()
 
 test("only applied-job owners and shared rows show the remove action", () => {
   const script = getInlineApplicationScript();
-  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
-  const permissionSource = script.match(/const canDeleteJob = job\.shared \|\| ownsAppliedJob\(job\);/)?.[0];
-
-  assert.ok(ownershipSource, "expected normalized applied-job ownership check");
-  assert.ok(permissionSource, "expected applied-job row delete permissions");
-  const canDeleteJob = new Function(
-    "currentUserEmail",
-    "currentUserIsAdmin",
-    "job",
-    `${ownershipSource}\n${permissionSource}\nreturn canDeleteJob;`
-  );
-
-  assert.equal(canDeleteJob("user@example.com", false, { shared: false, ownerEmail: "user@example.com" }), true);
-  assert.equal(canDeleteJob("Admin@Example.com", true, { shared: false, ownerEmail: " admin@example.com " }), true);
-  assert.equal(canDeleteJob("admin@example.com", true, { shared: false, ownerEmail: "user@example.com" }), false);
-  assert.equal(canDeleteJob("user@example.com", false, { shared: false }), false);
-  assert.equal(canDeleteJob("admin@example.com", true, { shared: true, ownerEmail: "Shared legacy data" }), true);
+  assert.match(script, /AppliedJobsUi\.ownsJob\(job, currentUserEmail\)/);
+  assert.equal(AppliedJobsUi.ownsJob({ ownerEmail: "user@example.com" }, "USER@example.com"), true);
+  assert.equal(AppliedJobsUi.ownsJob({ ownerEmail: " other@example.com " }, "user@example.com"), false);
+  assert.equal(AppliedJobsUi.ownsJob({ shared: true, ownerEmail: "Shared legacy data" }, "user@example.com"), false);
+  assert.deepEqual(AppliedJobsUi.getRemovableJobs([
+    { id: "owned", ownerEmail: "user@example.com", shared: false },
+    { id: "other", ownerEmail: "other@example.com", shared: false },
+    { id: "shared", ownerEmail: "Shared legacy data", shared: true }
+  ], "user@example.com").map((job) => job.id), ["owned", "shared"]);
 });
 
 test("admins can toggle their own job statuses while other accounts and shared jobs stay read-only", () => {
   const script = getInlineApplicationScript();
-  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
-  const permissionSource = script.match(/function canEditAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(permissionSource, "expected a status-edit permission helper");
-  assert.match(script, /const canEditJob = canEditAppliedJob\(job\);/);
-  assert.doesNotMatch(script, /const canEditJob = !currentUserIsAdmin/);
-  const canEditJob = new Function(
-    "currentUserEmail",
-    "job",
-    `${ownershipSource}\n${permissionSource}\nreturn canEditAppliedJob(job);`
-  );
-
-  assert.equal(canEditJob("admin@example.com", { shared: false, ownerEmail: "admin@example.com" }), true);
-  assert.equal(canEditJob("admin@example.com", { shared: false, ownerEmail: "user@example.com" }), false);
-  assert.equal(canEditJob("admin@example.com", { shared: true, ownerEmail: "Shared legacy data" }), false);
+  assert.match(script, /const canEditJob = AppliedJobsUi\.canEditJob\(job, currentUserEmail\);/);
+  assert.equal(AppliedJobsUi.canEditJob({ shared: false, ownerEmail: "admin@example.com" }, "admin@example.com"), true);
+  assert.equal(AppliedJobsUi.canEditJob({ shared: false, ownerEmail: "user@example.com" }, "admin@example.com"), false);
+  assert.equal(AppliedJobsUi.canEditJob({ shared: true, ownerEmail: "admin@example.com" }, "admin@example.com"), false);
 });
 
 test("editable applied-job status badge is a green progressing button that toggles to rejected", async () => {
@@ -212,26 +167,17 @@ test("Delete All is available for owned and shared jobs, including in the admin 
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
   const html = readFileSync(htmlPath, "utf8");
   const script = getInlineApplicationScript();
-  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
-  const removableJobsSource = script.match(/function getRemovableAppliedJobs\(jobs\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(removableJobsSource, "expected a scoped removable-jobs helper");
-  const getRemovableJobs = new Function(
-    "jobs",
-    "currentUserEmail",
-    `${ownershipSource}\n${removableJobsSource}\nreturn getRemovableAppliedJobs(jobs);`
-  );
   const jobs = [
     { id: "owned", ownerEmail: "user@example.com", shared: false },
     { id: "other", ownerEmail: "other@example.com", shared: false },
     { id: "shared", ownerEmail: "Shared legacy data", shared: true }
   ];
 
-  assert.deepEqual(getRemovableJobs(jobs, "user@example.com").map((job) => job.id), ["owned", "shared"]);
-  assert.deepEqual(getRemovableJobs(jobs, "admin@example.com"), [
+  assert.deepEqual(AppliedJobsUi.getRemovableJobs(jobs, "user@example.com").map((job) => job.id), ["owned", "shared"]);
+  assert.deepEqual(AppliedJobsUi.getRemovableJobs(jobs, "admin@example.com"), [
     { id: "shared", ownerEmail: "Shared legacy data", shared: true }
   ]);
-  assert.match(script, /appliedJobsRemovableJobs = getRemovableAppliedJobs\(jobs\);/);
+  assert.match(script, /appliedJobsRemovableJobs = AppliedJobsUi\.getRemovableJobs\(jobs, currentUserEmail\);/);
   assert.match(script, /appliedJobsDeleteAllButton\.addEventListener\("click"/);
   assert.match(script, /params\.append\("ids", id\)/);
   assert.match(html, /id="applied-jobs-export-all"[^>]*hidden>Export all PDF<\/button>\s*<button class="danger btn-clear-all" id="applied-jobs-delete-all" type="button" hidden>Delete All<\/button>/);
@@ -239,15 +185,6 @@ test("Delete All is available for owned and shared jobs, including in the admin 
 
 test("Delete page targets only deletable jobs from the displayed page", () => {
   const script = getInlineApplicationScript();
-  const ownershipSource = script.match(/function ownsAppliedJob\(job\) \{[\s\S]*?\n    \}/)?.[0];
-  const removableJobsSource = script.match(/function getRemovableAppliedJobs\(jobs\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(removableJobsSource, "expected a scoped removable-jobs helper");
-  const getRemovableJobs = new Function(
-    "jobs",
-    "currentUserEmail",
-    `${ownershipSource}\n${removableJobsSource}\nreturn getRemovableAppliedJobs(jobs);`
-  );
   const jobs = [
     { id: "owned-on-page-one", ownerEmail: "user@example.com", shared: false },
     { id: "shared-on-page-one", ownerEmail: "Shared legacy data", shared: true },
@@ -256,8 +193,8 @@ test("Delete page targets only deletable jobs from the displayed page", () => {
   ];
   const pageItems = getPage(jobs, 2, 2).items;
 
-  assert.deepEqual(getRemovableJobs(pageItems, "user@example.com").map((job) => job.id), ["shared-on-page-two"]);
-  assert.match(script, /const pageRemovableJobs = getRemovableAppliedJobs\(page\.items\);/);
+  assert.deepEqual(AppliedJobsUi.getRemovableJobs(pageItems, "user@example.com").map((job) => job.id), ["shared-on-page-two"]);
+  assert.match(script, /const pageRemovableJobs = AppliedJobsUi\.getRemovableJobs\(page\.items, currentUserEmail\);/);
   assert.match(script, /pendingClearAllJobIds = pageRemovableJobs\.map\(\(job\) => job\.id\);/);
   assert.match(script, /actionsHeaderControls\.appendChild\(exportPageBtn\);\s*actionsHeaderControls\.appendChild\(deletePageBtn\);/);
   assert.match(script, /deletePageBtn\.hidden = pageRemovableJobs\.length === 0;/);

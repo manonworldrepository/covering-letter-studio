@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.45] - 2026-12-08
+
+### Changed
+- Extracted API requests, document formatting, applied-job helpers, and account-data rendering into purpose-specific browser modules with focused tests
+
 ## [v3.3.44] - 2026-12-08
 
 ### Added

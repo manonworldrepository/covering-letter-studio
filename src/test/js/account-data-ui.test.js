@@ -2,27 +2,17 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
+const { createAccountDataController } = require("../../main/resources/static/account-data-ui.js");
 
-test("account-aware inline application script parses successfully", () => {
+test("account data module is loaded by the application page", () => {
   const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
   const html = readFileSync(htmlPath, "utf8");
-  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
-  const inlineScript = scripts.map((match) => match[1]).find((script) => script.trim().length > 0);
 
-  assert.ok(inlineScript, "expected the application to have an inline script");
-  assert.doesNotThrow(() => new Function(inlineScript));
+  assert.match(html, /<script src="\/account-data-ui\.js"><\/script>/);
+  assert.equal(typeof createAccountDataController, "function");
 });
 
 test("account data loader renders documents using the DOM document", async () => {
-  const htmlPath = path.resolve(__dirname, "../../main/resources/static/index.html");
-  const html = readFileSync(htmlPath, "utf8");
-  const inlineScript = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
-    .map((match) => match[1])
-    .find((script) => script.trim().length > 0);
-  const loaderSource = inlineScript.match(/async function loadAdminWorkspaces\(\) \{[\s\S]*?\n    \}/)?.[0];
-
-  assert.ok(loaderSource, "expected the account data loader to be defined");
-
   const createElement = (tagName) => ({
     tagName,
     children: [],
@@ -46,24 +36,15 @@ test("account data loader renders documents using the DOM document", async () =>
   }];
   const previewUrls = [];
   const pendingDeletes = [];
-  const loadAdminWorkspaces = new Function(
-    "document",
-    "currentUserIsAdmin",
-    "adminDataStatus",
-    "adminWorkspacesList",
-    "requestJson",
-    "openStoredDocumentViewer",
-    "showAdminDocumentDeleteModal",
-    `return (${loaderSource});`
-  )(
-    dom,
-    true,
+  const { loadAdminWorkspaces } = createAccountDataController({
     adminDataStatus,
     adminWorkspacesList,
-    async () => accounts,
-    (url) => previewUrls.push(url),
-    (...args) => pendingDeletes.push(args)
-  );
+    document: dom,
+    isAdmin: () => true,
+    openStoredDocumentViewer: (url) => previewUrls.push(url),
+    requestJson: async () => accounts,
+    showAdminDocumentDeleteModal: (...args) => pendingDeletes.push(args)
+  });
 
   await loadAdminWorkspaces();
 
@@ -86,6 +67,23 @@ test("account data loader renders documents using the DOM document", async () =>
   documentRow.children[1].children[1].listeners.click();
   assert.deepEqual(previewUrls[1], "/api/admin/supporting-documents/document-1/view?email=person%40example.com");
   assert.deepEqual(pendingDeletes[1], ["person@example.com", "supporting-documents", accounts[0].supportingDocuments[0]]);
+});
+
+test("account data controller does not fetch private workspaces for a non-admin", async () => {
+  let requests = 0;
+  const { loadAdminWorkspaces } = createAccountDataController({
+    adminDataStatus: { classList: { add() {}, remove() {} }, textContent: "" },
+    adminWorkspacesList: { replaceChildren() {}, appendChild() {} },
+    document: { createElement() { throw new Error("should not render"); } },
+    isAdmin: () => false,
+    openStoredDocumentViewer() {},
+    requestJson: async () => { requests++; return []; },
+    showAdminDocumentDeleteModal() {}
+  });
+
+  await loadAdminWorkspaces();
+
+  assert.equal(requests, 0);
 });
 
 test("top menu uses compact labels and a labeled settings button", () => {
