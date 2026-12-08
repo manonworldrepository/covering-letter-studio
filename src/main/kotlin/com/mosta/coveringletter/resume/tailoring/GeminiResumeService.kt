@@ -1,6 +1,7 @@
 package com.mosta.coveringletter.resume.tailoring
 
 import com.mosta.coveringletter.generation.GeminiGenerationClient
+import com.mosta.coveringletter.generation.JobEligibilityAssessmentPrompt
 import org.springframework.stereotype.Service
 import reactor.core.publisher.Mono
 
@@ -30,7 +31,15 @@ class GeminiResumeService(
 		val prompt = buildPrompt(jobDescription, resume, supportingDocuments)
 
 		return geminiGenerationClient.generate(prompt, accountEmail)
-			.map { GeneratedResume(it.content, it.jobTitle, it.applicantName, it.companyName) }
+			.map {
+				GeneratedResume(
+					it.content,
+					it.jobTitle,
+					it.applicantName,
+					it.companyName,
+					it.eligibilityAssessment
+				)
+			}
 	}
 
 	companion object {
@@ -58,11 +67,13 @@ class GeminiResumeService(
 			skills, experience, education, and relevant projects where the source material supports them.
 			Identify the hiring company from the job description. Return an empty companyName if it
 			cannot be confidently identified; do not infer or invent an employer.
-			Return a JSON object with exactly four string properties: "applicantName" (the full name as
+			${JobEligibilityAssessmentPrompt.INSTRUCTIONS}
+			Return a JSON object with string properties "applicantName" (the full name as
 			printed in the resume), "jobTitle" (the concise role title identified in the job description,
 			without company/location), "companyName" (the employer name from the job description, or an
-			empty string if unavailable), and "content" (the generated resume, without commentary or
-			markdown fences).
+			empty string if unavailable), "content" (the generated resume, without commentary or
+			markdown fences), and "eligibilityAssessment" (an object with exactly two boolean properties:
+			"locationRequired" and "sponsorshipUnavailable").
 
 			<Job description>
 			$jobDescription

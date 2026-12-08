@@ -2,6 +2,11 @@
 
 All notable changes to the Cover Letter Studio app are documented in this file.
 
+## [v3.3.44] - 2026-12-08
+
+### Added
+- Gemini assesses job-description location and sponsorship requirements during cover-letter and resume generation; assessment outcomes appear in the warning dialog and activity log
+
 ## [v3.3.43] - 2026-12-04
 
 ### Fixed

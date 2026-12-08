@@ -1,5 +1,6 @@
 package com.mosta.coveringletter.resume.tailoring
 
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import com.mosta.coveringletter.pdf.ResumePdfGenerator
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 
 class GeminiResumeServiceTests {
 	@Test
@@ -25,6 +27,26 @@ class GeminiResumeServiceTests {
 		val normalizedPrompt = prompt.replace(Regex("\\s+"), " ")
 		assertTrue(normalizedPrompt.contains("issuing organization, and year of completion"))
 		assertTrue(normalizedPrompt.contains("Subject (Issuing Organization, YYYY)"))
+		assertTrue(prompt.contains("Assess eligibility requirements from the job description itself"))
+		assertTrue(prompt.contains("locationRequired"))
+		assertTrue(prompt.contains("sponsorshipUnavailable"))
+		assertTrue(prompt.contains("eligibilityAssessment"))
+	}
+
+	@Test
+	fun `parses explicit AI eligibility booleans and defaults invalid values to false`() {
+		val mapper = ObjectMapper()
+		val generated = mapper.createObjectNode()
+		generated.putObject("eligibilityAssessment")
+			.put("locationRequired", true)
+			.put("sponsorshipUnavailable", false)
+
+		assertEquals(JobEligibilityAssessment(true, false), JobEligibilityAssessment.fromJson(generated))
+
+		generated.putObject("eligibilityAssessment")
+			.put("locationRequired", "true")
+			.put("sponsorshipUnavailable", 1)
+		assertEquals(JobEligibilityAssessment(), JobEligibilityAssessment.fromJson(generated))
 	}
 
 	@Test

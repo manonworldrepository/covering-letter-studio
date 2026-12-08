@@ -6,6 +6,7 @@ import com.mosta.coveringletter.api.request.TailorResumeRequest
 import com.mosta.coveringletter.aspects.GeminiServiceLoggingAspect
 import com.mosta.coveringletter.documents.DocumentTextExtractor
 import com.mosta.coveringletter.generation.GenerationInputService
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import com.mosta.coveringletter.pdf.CoverLetterPdfGenerator
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.resume.tailoring.GeneratedResume
@@ -53,6 +54,7 @@ class ResumeTailoringControllerTests {
 		assertEquals("Forward Deployed Engineer at Acme", generator.lastJobDescription)
 		assertEquals("Tailored resume content", result?.resume)
 		assertEquals("Forward Deployed Engineer", result?.jobTitle)
+		assertEquals(JobEligibilityAssessment(sponsorshipUnavailable = true), result?.eligibilityAssessment)
 	}
 
 	private class MockResumeGenerator : ResumeGenerator {
@@ -64,7 +66,15 @@ class ResumeTailoringControllerTests {
 			supportingDocuments: String
 		): Mono<GeneratedResume> {
 			lastJobDescription = jobDescription
-			return Mono.just(GeneratedResume("Tailored resume content", "Forward Deployed Engineer", "John Doe", "Acme"))
+			return Mono.just(
+				GeneratedResume(
+					"Tailored resume content",
+					"Forward Deployed Engineer",
+					"John Doe",
+					"Acme",
+					JobEligibilityAssessment(sponsorshipUnavailable = true)
+				)
+			)
 		}
 	}
 

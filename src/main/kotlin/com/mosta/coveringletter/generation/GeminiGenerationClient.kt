@@ -202,6 +202,7 @@ class GeminiGenerationClient(
 		val companyName = generated.path("companyName").asString("").trim()
 		val content = generated.path("content").asString("").trim()
 			.ifBlank { generated.path("letter").asString("").trim() }
+		val eligibilityAssessment = JobEligibilityAssessment.fromJson(generated)
 		if (applicantName.isBlank() ||
 			applicantName.length > GeminiGenerationClientSupport.MAX_APPLICANT_NAME_LENGTH ||
 			title.isBlank() || title.length > GeminiGenerationClientSupport.MAX_JOB_TITLE_LENGTH ||
@@ -213,6 +214,6 @@ class GeminiGenerationClient(
 				"Gemini could not identify your full name in the resume or did not return a job title and generated content. Check that the resume includes your name, then try again. ${GeminiFailureMessage.modelSwitchAdvice}"
 			)
 		}
-		return GeminiGeneratedContent(content, title, applicantName, companyName)
+		return GeminiGeneratedContent(content, title, applicantName, companyName, eligibilityAssessment)
 	}
 }

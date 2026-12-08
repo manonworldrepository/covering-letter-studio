@@ -1,6 +1,7 @@
 package com.mosta.coveringletter.aspects
 
 import com.mosta.coveringletter.activity.UserActionLogBuffer
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
@@ -67,5 +68,22 @@ class GeminiServiceLoggingAspect(
 
 	fun logResumeTailored(accountEmail: String? = null) {
 		userActions.record("Tailored a resume", accountEmail)
+	}
+
+	fun logJobEligibilityAssessment(assessment: JobEligibilityAssessment, accountEmail: String? = null) {
+		val findings = buildList {
+			if (assessment.locationRequired == true) add("location requirement")
+			if (assessment.sponsorshipUnavailable == true) add("unavailable sponsorship")
+		}
+		val outcome = when {
+			findings.isNotEmpty() &&
+				(assessment.locationRequired == null || assessment.sponsorshipUnavailable == null) ->
+				"possible ${findings.joinToString(" and ")} identified; assessment incomplete"
+			assessment.locationRequired == null || assessment.sponsorshipUnavailable == null ->
+				"could not determine all location and sponsorship requirements"
+			findings.isEmpty() -> "no location or sponsorship restrictions identified"
+			else -> "possible ${findings.joinToString(" and ")} identified"
+		}
+		userActions.record("Gemini eligibility assessment: $outcome", accountEmail)
 	}
 }

@@ -1,6 +1,7 @@
 package com.mosta.coveringletter.aspects
 
 import com.mosta.coveringletter.activity.UserActionLogBuffer
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -97,6 +98,27 @@ class GeminiServiceLoggingAspectTests {
 		val entries = userActions.latest()
 		assertEquals(1, entries.size)
 		assertEquals("Tailored a resume", entries.single().action)
+	}
+
+	@Test
+	fun `eligibility assessment result is recorded in activity logs`() {
+		aspect.logJobEligibilityAssessment(JobEligibilityAssessment(true, true), "owner@example.com")
+
+		val entry = userActions.latest("owner@example.com").single()
+		assertEquals(
+			"Gemini eligibility assessment: possible location requirement and unavailable sponsorship identified",
+			entry.action
+		)
+	}
+
+	@Test
+	fun `incomplete eligibility assessment is not logged as restriction free`() {
+		aspect.logJobEligibilityAssessment(JobEligibilityAssessment(locationRequired = true), "owner@example.com")
+
+		assertEquals(
+			"Gemini eligibility assessment: possible location requirement identified; assessment incomplete",
+			userActions.latest("owner@example.com").single().action
+		)
 	}
 
 	@Test

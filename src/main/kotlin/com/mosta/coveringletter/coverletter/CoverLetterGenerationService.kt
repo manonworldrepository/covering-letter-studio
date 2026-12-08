@@ -47,7 +47,8 @@ class CoverLetterGenerationService(
 					)
 				}
 				generation
-					.doOnSuccess {
+					.doOnSuccess { result ->
+						result?.let { loggingAspect.logJobEligibilityAssessment(it.eligibilityAssessment, accountEmail) }
 						loggingAspect.logCoverLetterGenerated(
 							if (format == GenerationFormat.MOTIVATION_MESSAGE) {
 								"Generated a motivation message"

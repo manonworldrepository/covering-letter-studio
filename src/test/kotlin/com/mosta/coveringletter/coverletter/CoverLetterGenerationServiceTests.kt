@@ -1,8 +1,10 @@
 package com.mosta.coveringletter.coverletter
 
+import com.mosta.coveringletter.activity.UserActionLogBuffer
 import com.mosta.coveringletter.aspects.GeminiServiceLoggingAspect
 import com.mosta.coveringletter.generation.GenerationInputService
 import com.mosta.coveringletter.generation.GenerationLimits
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.supportingdocument.SupportingDocumentStore
 import com.mosta.coveringletter.documents.DocumentTextExtractor
@@ -26,6 +28,7 @@ class CoverLetterGenerationServiceTests {
 	private lateinit var resumeStore: ResumeStore
 	private lateinit var supportingDocumentStore: SupportingDocumentStore
 	private lateinit var mockGenerator: MockCoverLetterGenerator
+	private lateinit var activityLogs: UserActionLogBuffer
 	private lateinit var inputService: GenerationInputService
 	private lateinit var service: CoverLetterGenerationService
 
@@ -34,7 +37,8 @@ class CoverLetterGenerationServiceTests {
 		resumeStore = ResumeStore(DocumentTextExtractor(), temporaryDirectory.resolve("resume-data").toString())
 		supportingDocumentStore = SupportingDocumentStore(DocumentTextExtractor(), temporaryDirectory.resolve("supporting-data").toString())
 		mockGenerator = MockCoverLetterGenerator()
-		val loggingAspect = GeminiServiceLoggingAspect(com.mosta.coveringletter.activity.UserActionLogBuffer())
+		activityLogs = UserActionLogBuffer()
+		val loggingAspect = GeminiServiceLoggingAspect(activityLogs)
 		inputService = GenerationInputService(resumeStore, supportingDocumentStore)
 		service = CoverLetterGenerationService(
 			inputService,
@@ -111,6 +115,7 @@ class CoverLetterGenerationServiceTests {
 
 		assertEquals("Software Engineer", result?.jobTitle)
 		assertEquals(GenerationFormat.COVER_LETTER, mockGenerator.lastFormat)
+		assertTrue(activityLogs.latest().any { it.action.contains("Gemini eligibility assessment: possible location requirement") })
 	}
 
 	@Test
@@ -176,7 +181,8 @@ class CoverLetterGenerationServiceTests {
 					"Dear Hiring Manager, I am interested.",
 					"Software Engineer",
 					"John Doe",
-					"Acme Corp"
+					"Acme Corp",
+					JobEligibilityAssessment(locationRequired = true, sponsorshipUnavailable = false)
 				)
 			)
 		}

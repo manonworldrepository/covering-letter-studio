@@ -54,4 +54,20 @@ class GeminiCoverLetterServiceRetryTests {
 		assertEquals("connection reset", error.message)
 		assertEquals(1, callCount)
 	}
+
+	@Test
+	fun `cover letter prompt requests AI eligibility assessment flags`() {
+		val prompt = GeminiCoverLetterService.buildPrompt(
+			"Forward Deployed Engineer",
+			"Alex Morgan resume",
+			"",
+			GenerationFormat.COVER_LETTER,
+			"December 8, 2026"
+		)
+
+		assertTrue(prompt.contains("Assess eligibility requirements from the job description itself"))
+		assertTrue(prompt.contains("locationRequired"))
+		assertTrue(prompt.contains("sponsorshipUnavailable"))
+		assertTrue(prompt.contains("eligibilityAssessment"))
+	}
 }

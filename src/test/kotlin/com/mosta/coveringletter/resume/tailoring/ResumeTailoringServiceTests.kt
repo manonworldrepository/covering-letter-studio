@@ -4,6 +4,7 @@ import com.mosta.coveringletter.activity.UserActionLogBuffer
 import com.mosta.coveringletter.aspects.GeminiServiceLoggingAspect
 import com.mosta.coveringletter.documents.DocumentTextExtractor
 import com.mosta.coveringletter.generation.GenerationInputService
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import com.mosta.coveringletter.pdf.CoverLetterPdfGenerator
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.supportingdocument.SupportingDocumentStore
@@ -23,6 +24,7 @@ class ResumeTailoringServiceTests {
 	private lateinit var resumeStore: ResumeStore
 	private lateinit var supportingDocumentStore: SupportingDocumentStore
 	private lateinit var mockGenerator: MockResumeGenerator
+	private lateinit var activityLogs: UserActionLogBuffer
 	private lateinit var service: ResumeTailoringService
 
 	@BeforeEach
@@ -33,10 +35,11 @@ class ResumeTailoringServiceTests {
 			temporaryDirectory.resolve("supporting-data").toString()
 		)
 		mockGenerator = MockResumeGenerator()
+		activityLogs = UserActionLogBuffer()
 		service = ResumeTailoringService(
 			GenerationInputService(resumeStore, supportingDocumentStore),
 			mockGenerator,
-			GeminiServiceLoggingAspect(UserActionLogBuffer())
+			GeminiServiceLoggingAspect(activityLogs)
 		)
 	}
 
@@ -62,6 +65,7 @@ class ResumeTailoringServiceTests {
 		assertTrue(result?.resume?.contains("CERTIFICATIONS") == true)
 		assertTrue(result?.resume?.contains("Spring Professional Developer (VMware, 2025)") == true)
 		assertFalse(result?.resume?.contains("certificates.pdf") == true)
+		assertTrue(activityLogs.latest().any { it.action.contains("Gemini eligibility assessment: possible unavailable sponsorship") })
 	}
 
 	@Test
@@ -85,7 +89,13 @@ class ResumeTailoringServiceTests {
 			resume: String,
 			supportingDocuments: String
 		) = reactor.core.publisher.Mono.just(
-			GeneratedResume("Tailored resume content", "Forward Deployed Engineer", "John Doe", "Acme")
+			GeneratedResume(
+				"Tailored resume content",
+				"Forward Deployed Engineer",
+				"John Doe",
+				"Acme",
+				JobEligibilityAssessment(locationRequired = false, sponsorshipUnavailable = true)
+			)
 		).also {
 			lastJobDescription = jobDescription
 			lastResume = resume

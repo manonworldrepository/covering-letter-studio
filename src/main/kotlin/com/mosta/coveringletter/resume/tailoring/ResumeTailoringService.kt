@@ -29,6 +29,9 @@ class ResumeTailoringService(
 							)
 						)
 					}
-					.doOnSuccess { loggingAspect.logResumeTailored(accountEmail) }
+					.doOnSuccess { result ->
+						result?.let { loggingAspect.logJobEligibilityAssessment(it.eligibilityAssessment, accountEmail) }
+						loggingAspect.logResumeTailored(accountEmail)
+					}
 			}
 }

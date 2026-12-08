@@ -8,6 +8,7 @@ import com.mosta.coveringletter.coverletter.CoverLetterGenerator
 import com.mosta.coveringletter.coverletter.GeneratedCoverLetter
 import com.mosta.coveringletter.coverletter.GenerationFormat
 import com.mosta.coveringletter.generation.GenerationInputService
+import com.mosta.coveringletter.generation.JobEligibilityAssessment
 import com.mosta.coveringletter.resume.ResumeStore
 import com.mosta.coveringletter.supportingdocument.SupportingDocumentStore
 import com.mosta.coveringletter.documents.DocumentTextExtractor
@@ -55,6 +56,7 @@ class GenerationControllerTests {
 
 		assertEquals("Software Engineer", result?.jobTitle)
 		assertEquals("Software Engineer at Acme", mockGenerator.lastJobDescription)
+		assertEquals(JobEligibilityAssessment(true, false), result?.eligibilityAssessment)
 	}
 
 	@Test
@@ -85,7 +87,8 @@ class GenerationControllerTests {
 					"Dear Hiring Manager, I am interested.",
 					"Software Engineer",
 					"John Doe",
-					"Acme Corp"
+					"Acme Corp",
+					JobEligibilityAssessment(locationRequired = true, sponsorshipUnavailable = false)
 				)
 			)
 		}

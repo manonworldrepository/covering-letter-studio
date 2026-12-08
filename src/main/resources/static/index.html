@@ -255,6 +255,13 @@
     .session-refresh-overlay .overlay-spinner { width: 36px; height: 36px; border: 3px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
     .session-refresh-overlay .overlay-text { font-size: 16px; font-weight: 500; }
     body.session-refreshing .log-panel { z-index: 10001; }
+    .job-restriction-warning-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 20px; background: rgba(18, 26, 45, .68); backdrop-filter: blur(2px); }
+    .job-restriction-warning-overlay[hidden] { display: none; }
+    .job-restriction-warning-dialog { width: min(100%, 520px); }
+    .job-restriction-warning-dialog h2 { margin: 0 0 12px; font-size: 19px; }
+    .job-restriction-warning-dialog p { white-space: pre-line; line-height: 1.6; }
+    .job-restriction-warning-dialog .confirm-actions { justify-content: flex-end; }
+    body.job-restriction-warning-active .log-panel { z-index: 10001; }
     .modal-loading-overlay { display: none; position: absolute; inset: 0; background: rgba(255,255,255,0.85); z-index: 100; place-items: center; border-radius: 12px; }
     .modal-loading-overlay.active { display: grid; }
     .modal-loading-overlay .overlay-spinner { width: 36px; height: 36px; border: 3px solid #e6eaf2; border-top-color: #3158d5; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -761,7 +768,17 @@
       </div>
     </section>
   </div>
+  <div class="job-restriction-warning-overlay" id="job-restriction-warning-modal" hidden>
+    <section class="card modal confirm-dialog job-restriction-warning-dialog" role="alertdialog" aria-modal="true" aria-labelledby="job-restriction-warning-title" aria-describedby="job-restriction-warning-message">
+      <h2 id="job-restriction-warning-title">Review this job's eligibility requirements</h2>
+      <p id="job-restriction-warning-message"></p>
+      <div class="confirm-actions">
+        <button class="primary" id="job-restriction-warning-ok" type="button">OK</button>
+      </div>
+    </section>
+  </div>
   <script src="/applied-jobs-pagination.js"></script>
+  <script src="/job-restriction-warning.js"></script>
   <script src="/session-auth.js"></script>
   <script>
     let sessionStorageForAuth = null;
@@ -863,6 +880,61 @@
       duplicateAppliedJobModal.hidden = true;
       if (duplicateAppliedJobModalReturnFocus && !duplicateAppliedJobModalReturnFocus.disabled) {
         duplicateAppliedJobModalReturnFocus.focus();
+      }
+    });
+
+    const jobRestrictionWarningModal = document.querySelector("#job-restriction-warning-modal");
+    const jobRestrictionWarningMessage = document.querySelector("#job-restriction-warning-message");
+    const jobRestrictionWarningOk = document.querySelector("#job-restriction-warning-ok");
+    const jobRestrictionWarningInertState = new Map();
+    let jobRestrictionWarningReturnFocus = null;
+
+    function showJobRestrictionWarning(assessment) {
+      if (!assessment) return;
+      if (assessment.assessmentComplete !== false && !assessment.locationRequired && !assessment.sponsorshipUnavailable) return;
+
+      const messages = [assessment.assessmentComplete === false
+        ? "Gemini could not fully assess the job description's eligibility requirements."
+        : "Gemini's review identified a possible eligibility requirement in the job description:"];
+      if (assessment.locationRequired) {
+        messages.push("It appears to require candidates to be based in or already live in a particular location.");
+      }
+      if (assessment.sponsorshipUnavailable) {
+        messages.push("It appears to say that visa or work-permit sponsorship is unavailable or not provided.");
+      }
+      messages.push("Review the job description carefully before applying. This AI assessment may be inaccurate.");
+      jobRestrictionWarningMessage.textContent = messages.join("\n\n");
+      jobRestrictionWarningReturnFocus = document.activeElement;
+      jobRestrictionWarningModal.hidden = false;
+      document.body.classList.add("job-restriction-warning-active");
+      for (const element of document.body.children) {
+        if (element === activityLogPanel || element === jobRestrictionWarningModal || element.tagName === "SCRIPT") continue;
+        if (!jobRestrictionWarningInertState.has(element)) {
+          jobRestrictionWarningInertState.set(element, element.inert);
+          element.inert = true;
+        }
+      }
+      jobRestrictionWarningOk.focus();
+    }
+
+    function dismissJobRestrictionWarning() {
+      jobRestrictionWarningModal.hidden = true;
+      document.body.classList.remove("job-restriction-warning-active");
+      for (const [element, wasInert] of jobRestrictionWarningInertState) element.inert = wasInert;
+      jobRestrictionWarningInertState.clear();
+      if (jobRestrictionWarningReturnFocus?.isConnected && !jobRestrictionWarningReturnFocus.disabled) {
+        jobRestrictionWarningReturnFocus.focus();
+      }
+      jobRestrictionWarningReturnFocus = null;
+    }
+
+    jobRestrictionWarningOk.addEventListener("click", dismissJobRestrictionWarning);
+    jobRestrictionWarningModal.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        jobRestrictionWarningOk.focus();
       }
     });
 
@@ -2546,8 +2618,10 @@
 
     document.querySelector("#generator").addEventListener("submit", async (event) => {
       event.preventDefault();
+      let jobRestrictionAssessment = null;
+      const submittedJobDescription = jobDescription.value;
       const data = new FormData();
-      data.append("jobDescription", document.querySelector("#job").value);
+      data.append("jobDescription", submittedJobDescription);
       data.append("format", generationFormat.value);
       setGenerationInProgress(true);
       status.classList.remove("error");
@@ -2558,6 +2632,7 @@
       result.hidden = true;
       try {
         const body = await requestJson("/api/generate", { method: "POST", body: data });
+        jobRestrictionAssessment = window.JobRestrictionWarning.fromResponse(body);
         letter.value = body.letter;
         detectedJobTitle = body.jobTitle;
         detectedApplicantName = body.applicantName;
@@ -2582,6 +2657,7 @@
         status.classList.add("error");
       } finally {
         setGenerationInProgress(false);
+        showJobRestrictionWarning(jobRestrictionAssessment);
       }
     });
 
@@ -2591,6 +2667,8 @@
     resumeTailoringJob.addEventListener("input", updateResumeTailorButtonState);
     resumeTailoringForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      let jobRestrictionAssessment = null;
+      const submittedJobDescription = resumeTailoringJob.value;
       setGenerationInProgress(true, "resume");
       resumeTailoringStatus.classList.remove("error");
       resumeTailoringStatus.textContent = "Reading documents and tailoring your resume...";
@@ -2599,8 +2677,9 @@
         const body = await requestJson("/api/tailor-resume", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobDescription: resumeTailoringJob.value })
+          body: JSON.stringify({ jobDescription: submittedJobDescription })
         });
+        jobRestrictionAssessment = window.JobRestrictionWarning.fromResponse(body);
         tailoredResumeText.value = body.resume;
         tailoredResumeJobTitle = body.jobTitle;
         tailoredResumeApplicantName = body.applicantName;
@@ -2623,6 +2702,7 @@
         resumeTailoringStatus.classList.add("error");
       } finally {
         setGenerationInProgress(false);
+        showJobRestrictionWarning(jobRestrictionAssessment);
       }
     });
 
